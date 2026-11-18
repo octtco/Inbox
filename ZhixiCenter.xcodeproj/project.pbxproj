@@ -1,0 +1,283 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A00000000000000000000001 /* AppEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000001 /* AppEvent.swift */; };
+		A00000000000000000000002 /* EventStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002 /* EventStore.swift */; };
+		A00000000000000000000003 /* GotYourFilesParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000003 /* GotYourFilesParser.swift */; };
+		A00000000000000000000004 /* SSEDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000004 /* SSEDecoder.swift */; };
+		A00000000000000000000005 /* FeishuParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000005 /* FeishuParser.swift */; };
+		A00000000000000000000006 /* CodexHookParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000006 /* CodexHookParser.swift */; };
+		A00000000000000000000007 /* EventIngestor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000007 /* EventIngestor.swift */; };
+		A00000000000000000000008 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000008 /* main.swift */; };
+		A00000000000000000000009 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000009 /* AppDelegate.swift */; };
+		A0000000000000000000000A /* EventCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000A /* EventCoordinator.swift */; };
+		A0000000000000000000000B /* MenuController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000B /* MenuController.swift */; };
+		A0000000000000000000000C /* GotYourFilesSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000C /* GotYourFilesSource.swift */; };
+		A0000000000000000000000D /* FeishuSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000D /* FeishuSource.swift */; };
+		A0000000000000000000000E /* CodexHookServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000E /* CodexHookServer.swift */; };
+		A0000000000000000000000F /* MainWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000011 /* MainWindowController.swift */; };
+		A00000000000000000000010 /* EventOpener.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000012 /* EventOpener.swift */; };
+		A00000000000000000000013 /* MergeBTrigger.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000013; };
+		A00000000000000000000014 /* CodexTaskLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000014; };
+		A00000000000000000000015 /* MergeBDispatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000015; };
+        A11111111111111111111111 = {isa = PBXBuildFile; productRef = P11111111111111111111111; };
+        A22222222222222222222222 = {isa = PBXBuildFile; productRef = P22222222222222222222222; };
+        A33333333333333333333333 = {isa = PBXBuildFile; fileRef = B33333333333333333333333; };
+        A44444444444444444444444 /* ZhixiCenter.icns in Resources */ = {isa = PBXBuildFile; fileRef = B44444444444444444444444; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B00000000000000000000001 /* AppEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterCore/AppEvent.swift; sourceTree = "<group>"; };
+		B00000000000000000000002 /* EventStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterCore/EventStore.swift; sourceTree = "<group>"; };
+		B00000000000000000000003 /* GotYourFilesParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterCore/GotYourFilesParser.swift; sourceTree = "<group>"; };
+		B00000000000000000000004 /* SSEDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterCore/SSEDecoder.swift; sourceTree = "<group>"; };
+		B00000000000000000000005 /* FeishuParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterCore/FeishuParser.swift; sourceTree = "<group>"; };
+		B00000000000000000000006 /* CodexHookParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterCore/CodexHookParser.swift; sourceTree = "<group>"; };
+		B00000000000000000000007 /* EventIngestor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterCore/EventIngestor.swift; sourceTree = "<group>"; };
+		B00000000000000000000008 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/main.swift; sourceTree = "<group>"; };
+		B00000000000000000000009 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/AppDelegate.swift; sourceTree = "<group>"; };
+		B0000000000000000000000A /* EventCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/EventCoordinator.swift; sourceTree = "<group>"; };
+		B0000000000000000000000B /* MenuController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/MenuController.swift; sourceTree = "<group>"; };
+		B0000000000000000000000C /* GotYourFilesSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/GotYourFilesSource.swift; sourceTree = "<group>"; };
+		B0000000000000000000000D /* FeishuSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/FeishuSource.swift; sourceTree = "<group>"; };
+		B0000000000000000000000E /* CodexHookServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/CodexHookServer.swift; sourceTree = "<group>"; };
+		B0000000000000000000000F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Sources/ZhixiCenterApp/Info.plist; sourceTree = "<group>"; };
+		B00000000000000000000010 /* 知悉中心.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "知悉中心.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		B00000000000000000000011 /* MainWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/MainWindowController.swift; sourceTree = "<group>"; };
+		B00000000000000000000012 /* EventOpener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/EventOpener.swift; sourceTree = "<group>"; };
+		B00000000000000000000013 /* MergeBTrigger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterCore/MergeBTrigger.swift; sourceTree = "<group>"; };
+		B00000000000000000000014 /* CodexTaskLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/CodexTaskLauncher.swift; sourceTree = "<group>"; };
+		B00000000000000000000015 /* MergeBDispatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/MergeBDispatcher.swift; sourceTree = "<group>"; };
+        B33333333333333333333333 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ZhixiCenterApp/TodoHistoryController.swift; sourceTree = "<group>"; };
+        B44444444444444444444444 /* ZhixiCenter.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = Resources/ZhixiCenter.icns; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D00000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A11111111111111111111111, A22222222222222222222222);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		C00000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				C00000000000000000000002 /* Core */,
+				C00000000000000000000003 /* App */,
+				C00000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C00000000000000000000002 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				B00000000000000000000001 /* AppEvent.swift */,
+				B00000000000000000000002 /* EventStore.swift */,
+				B00000000000000000000003 /* GotYourFilesParser.swift */,
+				B00000000000000000000004 /* SSEDecoder.swift */,
+				B00000000000000000000005 /* FeishuParser.swift */,
+				B00000000000000000000006 /* CodexHookParser.swift */,
+				B00000000000000000000007 /* EventIngestor.swift */,
+				B00000000000000000000013 /* MergeBTrigger.swift */,
+			);
+			name = Core;
+			sourceTree = "<group>";
+		};
+		C00000000000000000000003 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				B00000000000000000000008 /* main.swift */,
+				B00000000000000000000009 /* AppDelegate.swift */,
+				B0000000000000000000000A /* EventCoordinator.swift */,
+				B0000000000000000000000B /* MenuController.swift */,
+				B0000000000000000000000C /* GotYourFilesSource.swift */,
+				B0000000000000000000000D /* FeishuSource.swift */,
+				B0000000000000000000000E /* CodexHookServer.swift */,
+				B00000000000000000000011 /* MainWindowController.swift */,
+				B00000000000000000000012 /* EventOpener.swift */,
+				B00000000000000000000014 /* CodexTaskLauncher.swift */,
+				B00000000000000000000015 /* MergeBDispatcher.swift */,
+				B33333333333333333333333,
+                B0000000000000000000000F /* Info.plist */,
+                B44444444444444444444444 /* ZhixiCenter.icns */,
+			);
+			name = App;
+			sourceTree = "<group>";
+		};
+		C00000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (B00000000000000000000010 /* 知悉中心.app */);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		E00000000000000000000001 /* ZhixiCenter */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = G00000000000000000000002 /* Build configuration list for PBXNativeTarget "ZhixiCenter" */;
+			buildPhases = (
+				D00000000000000000000002 /* Sources */,
+				D00000000000000000000001 /* Frameworks */,
+				D00000000000000000000003 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = ZhixiCenter;
+			packageProductDependencies = (P11111111111111111111111, P22222222222222222222222);
+			productName = ZhixiCenter;
+			productReference = B00000000000000000000010 /* 知悉中心.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F00000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2630;
+				LastUpgradeCheck = 2630;
+				TargetAttributes = { E00000000000000000000001 = { CreatedOnToolsVersion = 26.3; }; };
+			};
+			buildConfigurationList = G00000000000000000000001 /* Build configuration list for PBXProject "ZhixiCenter" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, "zh-Hans");
+			packageReferences = (L11111111111111111111111);
+			mainGroup = C00000000000000000000001;
+			productRefGroup = C00000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (E00000000000000000000001 /* ZhixiCenter */);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D00000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A44444444444444444444444 /* ZhixiCenter.icns in Resources */);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		D00000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+                A33333333333333333333333,
+				A00000000000000000000001 /* AppEvent.swift in Sources */,
+				A00000000000000000000002 /* EventStore.swift in Sources */,
+				A00000000000000000000003 /* GotYourFilesParser.swift in Sources */,
+				A00000000000000000000004 /* SSEDecoder.swift in Sources */,
+				A00000000000000000000005 /* FeishuParser.swift in Sources */,
+				A00000000000000000000006 /* CodexHookParser.swift in Sources */,
+				A00000000000000000000007 /* EventIngestor.swift in Sources */,
+				A00000000000000000000008 /* main.swift in Sources */,
+				A00000000000000000000009 /* AppDelegate.swift in Sources */,
+				A0000000000000000000000A /* EventCoordinator.swift in Sources */,
+				A0000000000000000000000B /* MenuController.swift in Sources */,
+				A0000000000000000000000C /* GotYourFilesSource.swift in Sources */,
+				A0000000000000000000000D /* FeishuSource.swift in Sources */,
+				A0000000000000000000000E /* CodexHookServer.swift in Sources */,
+				A0000000000000000000000F /* MainWindowController.swift in Sources */,
+				A00000000000000000000010 /* EventOpener.swift in Sources */,
+				A00000000000000000000013 /* MergeBTrigger.swift in Sources */,
+				A00000000000000000000014 /* CodexTaskLauncher.swift in Sources */,
+				A00000000000000000000015 /* MergeBDispatcher.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		H00000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		H00000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		H00000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Sources/ZhixiCenterApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = "-lsqlite3";
+				PRODUCT_BUNDLE_IDENTIFIER = local.zhixizhongxin.app;
+				PRODUCT_NAME = "知悉中心";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		H00000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Sources/ZhixiCenterApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MARKETING_VERSION = 1.0;
+				OTHER_LDFLAGS = "-lsqlite3";
+				PRODUCT_BUNDLE_IDENTIFIER = local.zhixizhongxin.app;
+				PRODUCT_NAME = "知悉中心";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		G00000000000000000000001 /* Build configuration list for PBXProject "ZhixiCenter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (H00000000000000000000001 /* Debug */, H00000000000000000000002 /* Release */);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		G00000000000000000000002 /* Build configuration list for PBXNativeTarget "ZhixiCenter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (H00000000000000000000003 /* Debug */, H00000000000000000000004 /* Release */);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+        L11111111111111111111111 = {isa = XCLocalSwiftPackageReference; relativePath = ../../todo; };
+        P11111111111111111111111 = {isa = XCSwiftPackageProductDependency; package = L11111111111111111111111; productName = TodoCore; };
+        P22222222222222222222222 = {isa = XCSwiftPackageProductDependency; package = L11111111111111111111111; productName = TodoFeature; };
+	};
+	rootObject = F00000000000000000000001 /* Project object */;
+}
