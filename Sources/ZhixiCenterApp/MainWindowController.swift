@@ -55,7 +55,7 @@ final class MainWindowController: NSWindowController {
     private let detailSourceLabel = NSTextField(labelWithString: "")
     private let detailTitleLabel = NSTextField(wrappingLabelWithString: "")
     private let detailMetaLabel = NSTextField(labelWithString: "")
-    private let detailBodyTextView = NSTextView()
+    private let detailBodyTextView = NSTextField(wrappingLabelWithString: "")
     private let detailOpenButton = WorkspaceButton(title: "打开原页面", target: nil, action: nil)
     private let searchField = NSSearchField()
     private var selectedEventID: String?
@@ -169,15 +169,16 @@ final class MainWindowController: NSWindowController {
         splitController.splitView.autosaveName = "ZhixiCenterMainSplitView"
 
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: makeSidebarController())
-        sidebarItem.minimumThickness = 190
-        sidebarItem.maximumThickness = 240
+        sidebarItem.minimumThickness = 180
+        sidebarItem.maximumThickness = 220
         sidebarItem.canCollapse = true
 
         let listItem = NSSplitViewItem(contentListWithViewController: makeMessageListController())
-        listItem.minimumThickness = 300
+        listItem.minimumThickness = 280
+        listItem.maximumThickness = 320
 
         let detailItem = NSSplitViewItem(viewController: makeDetailController())
-        detailItem.minimumThickness = 340
+        detailItem.minimumThickness = 420
 
         messageListItem=listItem;messageDetailItem=detailItem
         historyItem=NSSplitViewItem(viewController:historyController);historyItem.minimumThickness=540
@@ -293,54 +294,29 @@ final class MainWindowController: NSWindowController {
         detailPlaceholder.font = .systemFont(ofSize: 15)
         detailPlaceholder.textColor = WorkspaceStyle.muted
 
-        detailSourceLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+        detailSourceLabel.font = .systemFont(ofSize: 11, weight: .medium)
         detailSourceLabel.textColor = WorkspaceStyle.muted
-        detailTitleLabel.font = .systemFont(ofSize: 22, weight: .semibold)
-        detailTitleLabel.maximumNumberOfLines = 3
+        detailTitleLabel.font = .systemFont(ofSize: 28, weight: .semibold)
+        detailTitleLabel.maximumNumberOfLines = 0
         detailTitleLabel.cell?.wraps = true; detailTitleLabel.cell?.isScrollable = false
         detailTitleLabel.isSelectable = true
-        detailMetaLabel.font = .systemFont(ofSize: 12)
-        detailMetaLabel.textColor = .secondaryLabelColor
-
-        detailBodyTextView.isEditable = false
-        detailBodyTextView.isSelectable = true
-        detailBodyTextView.drawsBackground = false
-        detailBodyTextView.font = .systemFont(ofSize: 15)
-        detailBodyTextView.textContainerInset = NSSize(width: 0, height: 8)
-        detailBodyTextView.isVerticallyResizable = true
-        detailBodyTextView.isHorizontallyResizable = false
-        detailBodyTextView.autoresizingMask = [.width]
-        detailBodyTextView.textContainer?.widthTracksTextView = true
-
-        let bodyScrollView = NSScrollView()
-        bodyScrollView.hasVerticalScroller = true
-        bodyScrollView.drawsBackground = false
-        bodyScrollView.documentView = detailBodyTextView
-
+        detailTitleLabel.setContentCompressionResistancePriority(.required, for: .vertical)
+        detailMetaLabel.font = .systemFont(ofSize: 11); detailMetaLabel.textColor = WorkspaceStyle.muted
+        detailBodyTextView.isEditable = false; detailBodyTextView.isSelectable = true
+        detailBodyTextView.allowsEditingTextAttributes = true
+        detailBodyTextView.setContentCompressionResistancePriority(.required, for: .vertical)
+        let page = WorkspaceReadingPage()
+        for child in [detailSourceLabel, detailTitleLabel, detailMetaLabel, detailBodyTextView] { page.add(child) }
         WorkspaceStyle.button(detailOpenButton, symbol: "arrow.up.right")
-        detailOpenButton.target = self
-        detailOpenButton.action = #selector(openSelectedEvent)
-
-        [detailSourceLabel, detailTitleLabel, detailMetaLabel, bodyScrollView, detailOpenButton].forEach {
-            detailContent.addSubview($0)
-            $0.translatesAutoresizingMaskIntoConstraints = false
-        }
+        detailOpenButton.target = self; detailOpenButton.action = #selector(openSelectedEvent)
+        for child in [page, detailOpenButton] { detailContent.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            detailSourceLabel.topAnchor.constraint(equalTo: detailContent.topAnchor, constant: 26),
-            detailSourceLabel.leadingAnchor.constraint(equalTo: detailContent.leadingAnchor, constant: 28),
-            detailSourceLabel.trailingAnchor.constraint(lessThanOrEqualTo: detailOpenButton.leadingAnchor, constant: -12),
-            detailTitleLabel.topAnchor.constraint(equalTo: detailSourceLabel.bottomAnchor, constant: 24),
-            detailTitleLabel.leadingAnchor.constraint(equalTo: detailContent.leadingAnchor, constant: 28),
-            detailTitleLabel.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor, constant: -28),
-            detailMetaLabel.topAnchor.constraint(equalTo: detailTitleLabel.bottomAnchor, constant: 12),
-            detailMetaLabel.leadingAnchor.constraint(equalTo: detailContent.leadingAnchor, constant: 28),
-            detailMetaLabel.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor, constant: -28),
-            bodyScrollView.topAnchor.constraint(equalTo: detailMetaLabel.bottomAnchor, constant: 24),
-            bodyScrollView.leadingAnchor.constraint(equalTo: detailContent.leadingAnchor, constant: 28),
-            bodyScrollView.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor, constant: -28),
-            bodyScrollView.bottomAnchor.constraint(equalTo: detailContent.bottomAnchor, constant: -24),
-            detailOpenButton.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor, constant: -28),
-            detailOpenButton.centerYAnchor.constraint(equalTo: detailSourceLabel.centerYAnchor),
+            detailOpenButton.topAnchor.constraint(equalTo: detailContent.topAnchor, constant: 14),
+            detailOpenButton.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor, constant: -20),
+            page.topAnchor.constraint(equalTo: detailOpenButton.bottomAnchor, constant: 2),
+            page.leadingAnchor.constraint(equalTo: detailContent.leadingAnchor),
+            page.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor),
+            page.bottomAnchor.constraint(equalTo: detailContent.bottomAnchor)
         ])
 
         [detailPlaceholder, detailContent].forEach {
@@ -456,7 +432,7 @@ final class MainWindowController: NSWindowController {
         detailSourceLabel.stringValue = "\(sourceTitle(event.source)) · \(event.category)"
         detailTitleLabel.stringValue = event.title
         detailMetaLabel.stringValue = fullDateFormatter.string(from: event.createdAt)
-        detailBodyTextView.textStorage?.setAttributedString(WorkspaceStyle.readingText(event.body))
+        detailBodyTextView.attributedStringValue = WorkspaceStyle.readingText(event.body)
         detailOpenButton.isHidden = !EventOpener.canOpen(event)
         detailOpenButton.title = event.source == .codex && event.url == nil ? "打开 Codex" : "打开原页面"
     }
@@ -629,7 +605,7 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
         let cell = NSTableCellView()
         let unreadDot = WorkspaceSurface(event.readAt == nil ? WorkspaceStyle.accent : .clear)
         let title = NSTextField(labelWithString: event.title)
-        let preview = NSTextField(labelWithString: event.body.replacingOccurrences(of: "\n", with: " "))
+        let preview = NSTextField(labelWithString: WorkspaceStyle.previewText(event.body))
         let source = NSTextField(labelWithString: sourceTitle(event.source))
         let time = NSTextField(labelWithString: relativeDateFormatter.localizedString(for: event.createdAt, relativeTo: Date()))
         unreadDot.wantsLayer = true

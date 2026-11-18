@@ -14,12 +14,13 @@ final class TodoHistoryController: NSViewController, NSTableViewDataSource, NSTa
     private let dates = NSPopUpButton()
     private let count = NSTextField(labelWithString:"")
     private let sections = NSStackView()
-    private let detailScroll = NSScrollView()
+    private let readingPage = WorkspaceReadingPage()
+    private var detailScroll: NSScrollView { readingPage.scrollView }
     private var expandedSections: Set<String> = []
     private let detailTitle = NSTextField(wrappingLabelWithString: "选择一项待办")
     private let detailStatus = NSTextField(labelWithString: "任务详情")
     private let controls = NSStackView()
-    private var actionRows: [NSStackView] = []
+    private let moreButton = WorkspaceButton(title: "更多", target: nil, action: nil)
     private let approveButton = WorkspaceButton(title:"采用更新",target:nil,action:nil)
     private let dismissButton = WorkspaceButton(title:"忽略建议",target:nil,action:nil)
     private let restoreButton = WorkspaceButton(title:"还原",target:nil,action:nil)
@@ -32,69 +33,57 @@ final class TodoHistoryController: NSViewController, NSTableViewDataSource, NSTa
     init(store: TodoStore, floating: FloatingTodoController) { self.store=store;self.floating=floating;super.init(nibName:nil,bundle:nil) }
     required init?(coder:NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func loadView() {
-        view = WorkspaceSurface(WorkspaceStyle.surface)
+        view = WorkspaceSurface(WorkspaceStyle.canvas)
         let title = NSTextField(labelWithString: "任务")
-        title.font = .systemFont(ofSize: 16, weight: .semibold)
+        title.font = .systemFont(ofSize: 20, weight: .semibold)
         status.selectedSegment = 0; status.target = self; status.action = #selector(filterChanged)
         status.segmentStyle = .rounded
         dates.target = self; dates.action = #selector(filterChanged)
         dates.setAccessibilityLabel("记录日期筛选")
         count.textColor = WorkspaceStyle.muted; count.font = .systemFont(ofSize: 11)
-        count.lineBreakMode = .byTruncatingTail
         let dateLabel = NSTextField(labelWithString: "记录日期")
         dateLabel.font = .systemFont(ofSize: 11); dateLabel.textColor = WorkspaceStyle.muted
-        let filters = NSStackView(views: [status, NSView(), dateLabel, dates])
-        filters.orientation = .horizontal; filters.spacing = 10
-        dates.widthAnchor.constraint(equalToConstant: 128).isActive = true
-        let floatButton = WorkspaceButton(title: "悬浮待办", target: self, action: #selector(toggleFloating))
-        floatButton.toolTip = "显示或隐藏桌面的悬浮待办"
+        let dateRow = NSStackView(views: [dateLabel, dates]); dateRow.spacing = 8
+        let floatButton = WorkspaceButton(title: "", target: self, action: #selector(toggleFloating))
+        floatButton.toolTip = "显示或隐藏悬浮待办"; floatButton.setAccessibilityLabel("悬浮待办")
         WorkspaceStyle.button(floatButton, symbol: "rectangle.on.rectangle")
         let heading = NSStackView(views: [title, NSView(), floatButton])
-        heading.orientation = .horizontal
-        let split = NSSplitViewController()
-        split.splitView.isVertical = true; split.splitView.dividerStyle = .thin
-        let list = NSViewController()
+        let list = NSViewController(); list.view = WorkspaceSurface(WorkspaceStyle.canvas)
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
         scroll.drawsBackground = false
-        let column = NSTableColumn(identifier: .init("Todo"))
-        table.addTableColumn(column); table.headerView = nil; table.rowHeight = 76
+        let tableColumn = NSTableColumn(identifier: .init("Todo"))
+        table.addTableColumn(tableColumn); table.headerView = nil; table.rowHeight = 80
         table.backgroundColor = .clear; table.focusRingType = .none
         table.intercellSpacing = NSSize(width: 0, height: 2)
-        table.dataSource = self; table.delegate = self
-        table.setAccessibilityLabel("历史待办列表")
-        scroll.documentView = table; list.view = scroll
-        let right = NSViewController()
-        let content = WorkspaceSurface(WorkspaceStyle.surface); right.view = content
+        table.dataSource = self; table.delegate = self; table.setAccessibilityLabel("历史待办列表")
+        scroll.documentView = table
+        let filters = NSStackView(views: [heading, status, dateRow, count])
+        filters.orientation = .vertical; filters.alignment = .leading; filters.spacing = 12
+        for child in [filters, scroll] { list.view.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
+        heading.widthAnchor.constraint(equalTo: filters.widthAnchor).isActive = true
+        NSLayoutConstraint.activate([
+            filters.topAnchor.constraint(equalTo: list.view.topAnchor, constant: 22),
+            filters.leadingAnchor.constraint(equalTo: list.view.leadingAnchor, constant: 18),
+            filters.trailingAnchor.constraint(equalTo: list.view.trailingAnchor, constant: -18),
+            scroll.topAnchor.constraint(equalTo: filters.bottomAnchor, constant: 16),
+            scroll.leadingAnchor.constraint(equalTo: list.view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: list.view.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: list.view.bottomAnchor)
+        ])
+        let right = NSViewController(); right.view = WorkspaceSurface(WorkspaceStyle.canvas)
         detailTitle.identifier = .init("todo-detail-title")
-        detailTitle.font = .systemFont(ofSize: 22, weight: .semibold)
-        detailTitle.isSelectable = true; detailTitle.maximumNumberOfLines = 3
+        detailTitle.font = .systemFont(ofSize: 28, weight: .semibold)
+        detailTitle.isSelectable = true; detailTitle.maximumNumberOfLines = 0
         detailTitle.lineBreakMode = .byWordWrapping
         detailTitle.cell?.wraps = true; detailTitle.cell?.isScrollable = false
-        detailStatus.font = .systemFont(ofSize: 11, weight: .semibold)
-        detailStatus.textColor = WorkspaceStyle.accent
+        detailTitle.setContentCompressionResistancePriority(.required, for: .vertical)
+        detailStatus.font = .systemFont(ofSize: 11, weight: .medium); detailStatus.textColor = WorkspaceStyle.muted
         detailScroll.identifier = .init("todo-detail-scroll")
-        detailScroll.hasVerticalScroller = true; detailScroll.autohidesScrollers = true
-        detailScroll.drawsBackground = false; detailScroll.borderType = .noBorder
-        let document = TaskDetailDocument()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        sections.orientation = .vertical; sections.alignment = .leading; sections.spacing = 0
-        sections.translatesAutoresizingMaskIntoConstraints = false
-        document.addSubview(sections); detailScroll.documentView = document
-        NSLayoutConstraint.activate([
-            document.widthAnchor.constraint(equalTo: detailScroll.contentView.widthAnchor),
-            sections.topAnchor.constraint(equalTo: document.topAnchor),
-            sections.leadingAnchor.constraint(equalTo: document.leadingAnchor),
-            sections.trailingAnchor.constraint(equalTo: document.trailingAnchor),
-            sections.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -24)
-        ])
-        let actions = NSStackView(views: [completeButton, editButton, sourceButton])
-        let review = NSStackView(views: [approveButton, dismissButton, restoreButton])
-        let executionActions = NSStackView(views: [runButton, pauseButton, codexButton])
-        actionRows = [review, executionActions, actions]
-        controls.orientation = .vertical; controls.alignment = .leading; controls.spacing = 8
-        for row in actionRows {
-            row.orientation = .horizontal; row.spacing = 8; controls.addArrangedSubview(row)
-        }
+        sections.orientation = .vertical; sections.alignment = .leading; sections.spacing = 12
+        readingPage.add(detailStatus); readingPage.add(detailTitle); readingPage.add(sections)
+        controls.orientation = .horizontal; controls.spacing = 8
+        moreButton.target = self; moreButton.action = #selector(showMore)
+        WorkspaceStyle.button(moreButton, symbol: "ellipsis")
         for button in [editButton, completeButton, sourceButton, approveButton, dismissButton, restoreButton, runButton, pauseButton, codexButton] {
             WorkspaceStyle.button(button); button.target = self
         }
@@ -103,45 +92,24 @@ final class TodoHistoryController: NSViewController, NSTableViewDataSource, NSTa
         approveButton.action = #selector(approveSelected); dismissButton.action = #selector(dismissSelected)
         editButton.action = #selector(editSelected); completeButton.action = #selector(toggleCompleted)
         sourceButton.action = #selector(openSources)
-        for child in [detailStatus, detailTitle, detailScroll, controls] {
-            content.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false
-        }
+        for child in [controls, readingPage] { right.view.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            detailStatus.topAnchor.constraint(equalTo: content.topAnchor, constant: 28),
-            detailStatus.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 28),
-            detailStatus.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -28),
-            detailTitle.topAnchor.constraint(equalTo: detailStatus.bottomAnchor, constant: 10),
-            detailTitle.leadingAnchor.constraint(equalTo: detailStatus.leadingAnchor),
-            detailTitle.trailingAnchor.constraint(equalTo: detailStatus.trailingAnchor),
-            controls.topAnchor.constraint(equalTo: detailTitle.bottomAnchor, constant: 18),
-            controls.leadingAnchor.constraint(equalTo: detailStatus.leadingAnchor),
-            controls.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -24),
-            detailScroll.topAnchor.constraint(equalTo: controls.bottomAnchor, constant: 24),
-            detailScroll.leadingAnchor.constraint(equalTo: detailStatus.leadingAnchor),
-            detailScroll.trailingAnchor.constraint(equalTo: detailStatus.trailingAnchor),
-            detailScroll.bottomAnchor.constraint(equalTo: content.bottomAnchor)
-
+            controls.topAnchor.constraint(equalTo: right.view.topAnchor, constant: 14),
+            controls.trailingAnchor.constraint(equalTo: right.view.trailingAnchor, constant: -20),
+            controls.heightAnchor.constraint(equalToConstant: 28),
+            readingPage.topAnchor.constraint(equalTo: controls.bottomAnchor, constant: 2),
+            readingPage.leadingAnchor.constraint(equalTo: right.view.leadingAnchor),
+            readingPage.trailingAnchor.constraint(equalTo: right.view.trailingAnchor),
+            readingPage.bottomAnchor.constraint(equalTo: right.view.bottomAnchor)
         ])
-        let leftItem = NSSplitViewItem(viewController: list); leftItem.minimumThickness = 280; leftItem.maximumThickness = 380
-        let rightItem = NSSplitViewItem(viewController: right); rightItem.minimumThickness = 360
+        let split = NSSplitViewController(); split.splitView.isVertical = true; split.splitView.dividerStyle = .thin
+        let leftItem = NSSplitViewItem(viewController: list); leftItem.minimumThickness = 270; leftItem.maximumThickness = 310
+        let rightItem = NSSplitViewItem(viewController: right); rightItem.minimumThickness = 420
         split.addSplitViewItem(leftItem); split.addSplitViewItem(rightItem); addChild(split)
-        for child in [heading, filters, count, split.view] {
-            view.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false
-        }
+        view.addSubview(split.view); split.view.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            heading.topAnchor.constraint(equalTo: view.topAnchor, constant: 16),
-            heading.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
-            heading.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
-            filters.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 14),
-            filters.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
-            filters.trailingAnchor.constraint(equalTo: heading.trailingAnchor),
-            count.topAnchor.constraint(equalTo: filters.bottomAnchor, constant: 10),
-            count.leadingAnchor.constraint(equalTo: heading.leadingAnchor),
-            count.trailingAnchor.constraint(equalTo: heading.trailingAnchor),
-            split.view.topAnchor.constraint(equalTo: count.bottomAnchor, constant: 12),
-            split.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            split.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            split.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            split.view.topAnchor.constraint(equalTo: view.topAnchor), split.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            split.view.trailingAnchor.constraint(equalTo: view.trailingAnchor), split.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(storeChanged), name: .todoStoreDidChange, object: nil)
         reload()
@@ -260,11 +228,24 @@ final class TodoHistoryController: NSViewController, NSTableViewDataSource, NSTa
         detailScroll.reflectScrolledClipView(detailScroll.contentView)
     }
     private func updateActions() {
-        for row in actionRows { row.isHidden = row.arrangedSubviews.allSatisfy { $0.isHidden } }
-        let primary = [approveButton, restoreButton, runButton, completeButton].first { !$0.isHidden && $0.isEnabled }
-        for button in [approveButton, restoreButton, runButton, completeButton] {
-            WorkspaceStyle.button(button, primary: button === primary)
+        let all = [approveButton, dismissButton, restoreButton, runButton, pauseButton, codexButton, editButton, completeButton, sourceButton]
+        let primary = [approveButton, restoreButton, pauseButton, runButton, completeButton].first { !$0.isHidden && $0.isEnabled }
+        for child in controls.arrangedSubviews { controls.removeArrangedSubview(child); child.removeFromSuperview() }
+        if let primary { WorkspaceStyle.button(primary, primary: true); controls.addArrangedSubview(primary) }
+        let menu = NSMenu(); menu.autoenablesItems = false
+        for button in all where button !== primary && !button.isHidden {
+            let item = NSMenuItem(title: button.title, action: #selector(performMore(_:)), keyEquivalent: "")
+            item.target = self; item.representedObject = button; item.isEnabled = button.isEnabled
+            menu.addItem(item)
         }
+        moreButton.menu = menu; controls.addArrangedSubview(moreButton)
+    }
+    @objc private func showMore() {
+        moreButton.menu?.popUp(positioning: nil, at: NSPoint(x: 0, y: moreButton.bounds.height + 4), in: moreButton)
+    }
+    @objc private func performMore(_ sender: NSMenuItem) {
+        guard let button = sender.representedObject as? NSButton, button.isEnabled, let action = button.action else { return }
+        NSApp.sendAction(action, to: button.target, from: button)
     }
     @objc private func runSelected() {if let item=selected {floating.runExecution(item)}}
     @objc private func pauseSelected() {if let item=selected {floating.pauseExecution(item)}}
@@ -336,10 +317,6 @@ private final class TaskDetailSection: NSStackView {
         super.init(frame: .zero)
         orientation = .vertical; alignment = .leading; spacing = 10
         edgeInsets = NSEdgeInsets(top: 12, left: 0, bottom: 12, right: 0)
-        let rule = WorkspaceSurface(WorkspaceStyle.outline)
-        addArrangedSubview(rule)
-        rule.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
-        rule.heightAnchor.constraint(equalToConstant: 1).isActive = true
         if collapsible {
             disclosure.identifier = .init("section-toggle-" + title)
             disclosure.isBordered = false; disclosure.font = .systemFont(ofSize: 12, weight: .semibold)
@@ -353,7 +330,8 @@ private final class TaskDetailSection: NSStackView {
             addArrangedSubview(label)
         }
         body.identifier = .init("section-body-" + title)
-        body.attributedStringValue = WorkspaceStyle.readingText(text, size: 13)
+        body.attributedStringValue = WorkspaceStyle.readingText(text, size: 14)
+        body.allowsEditingTextAttributes = true
         body.isSelectable = true; body.maximumNumberOfLines = 0
         body.setContentCompressionResistancePriority(.required, for: .vertical)
         addArrangedSubview(body)
