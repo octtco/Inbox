@@ -1,6 +1,7 @@
 import AppKit
 import TodoCore
 import TodoFeature
+import TodoUI
 
 final class MainWindowController: NSWindowController {
     var onRefresh: (() -> Void)?
@@ -55,14 +56,14 @@ final class MainWindowController: NSWindowController {
     private let detailTitleLabel = NSTextField(wrappingLabelWithString: "")
     private let detailMetaLabel = NSTextField(labelWithString: "")
     private let detailBodyTextView = NSTextView()
-    private let detailOpenButton = NSButton(title: "打开原页面", target: nil, action: nil)
+    private let detailOpenButton = WorkspaceButton(title: "打开原页面", target: nil, action: nil)
     private let searchField = NSSearchField()
     private var selectedEventID: String?
 
     private let sidebarItems: [SidebarItem] = [
         SidebarItem(scope: .all, title: "全部消息", symbol: "tray.full"),
         SidebarItem(scope: .unread, title: "未读消息", symbol: "circle.fill"),
-        SidebarItem(scope: .todoHistory, title: "历史 Todo", symbol: "checklist"),
+        SidebarItem(scope: .todoHistory, title: "任务", symbol: "checklist"),
         SidebarItem(scope: .source(.feishu), title: "飞书", symbol: "message"),
         SidebarItem(scope: .source(.gotYourFiles), title: "A 面变化", symbol: "folder.badge.gearshape"),
         SidebarItem(scope: .source(.codex), title: "Codex", symbol: "terminal"),
@@ -85,7 +86,7 @@ final class MainWindowController: NSWindowController {
         self.store = store; self.todoStore = todoStore
         self.historyController = TodoHistoryController(store:todoStore,floating:floating)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
+            contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
@@ -153,10 +154,11 @@ final class MainWindowController: NSWindowController {
     private func configureWindow() {
         guard let window else { return }
         window.title = "知悉中心"
-        window.minSize = NSSize(width: 820, height: 520)
+        window.minSize = NSSize(width: 960, height: 600)
         window.center()
         window.setFrameAutosaveName("ZhixiCenterMainWindow")
-        window.titlebarSeparatorStyle = .shadow
+        window.titlebarSeparatorStyle = .none
+        window.backgroundColor = WorkspaceStyle.surface
         window.isReleasedWhenClosed = false
     }
 
@@ -167,15 +169,15 @@ final class MainWindowController: NSWindowController {
         splitController.splitView.autosaveName = "ZhixiCenterMainSplitView"
 
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: makeSidebarController())
-        sidebarItem.minimumThickness = 170
-        sidebarItem.maximumThickness = 280
+        sidebarItem.minimumThickness = 190
+        sidebarItem.maximumThickness = 240
         sidebarItem.canCollapse = true
 
         let listItem = NSSplitViewItem(contentListWithViewController: makeMessageListController())
-        listItem.minimumThickness = 260
+        listItem.minimumThickness = 300
 
         let detailItem = NSSplitViewItem(viewController: makeDetailController())
-        detailItem.minimumThickness = 280
+        detailItem.minimumThickness = 340
 
         messageListItem=listItem;messageDetailItem=detailItem
         historyItem=NSSplitViewItem(viewController:historyController);historyItem.minimumThickness=540
@@ -187,16 +189,29 @@ final class MainWindowController: NSWindowController {
 
     private func makeSidebarController() -> NSViewController {
         let controller = NSViewController()
-        let background = NSVisualEffectView()
-        background.material = .sidebar
-        background.blendingMode = .behindWindow
-        background.state = .active
+        let background = WorkspaceSurface(WorkspaceStyle.canvas)
+        let brand = NSTextField(labelWithString: "知悉中心")
+        brand.font = .systemFont(ofSize: 16, weight: .semibold)
+        let caption = NSTextField(labelWithString: "工作空间")
+        caption.font = .systemFont(ofSize: 11)
+        caption.textColor = WorkspaceStyle.muted
+        let identity = NSStackView(views: [brand, caption])
+        identity.orientation = .vertical; identity.alignment = .leading; identity.spacing = 5
+        background.addSubview(identity)
+        identity.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            identity.topAnchor.constraint(equalTo: background.topAnchor, constant: 20),
+            identity.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 22),
+            identity.trailingAnchor.constraint(lessThanOrEqualTo: background.trailingAnchor, constant: -12)
+        ])
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("SidebarColumn"))
         sidebarTable.addTableColumn(column)
         sidebarTable.headerView = nil
         sidebarTable.backgroundColor = .clear
-        sidebarTable.style = .sourceList
+        sidebarTable.style = .plain
+        sidebarTable.intercellSpacing = NSSize(width: 0, height: 2)
+        sidebarTable.focusRingType = .none
         sidebarTable.dataSource = self
         sidebarTable.delegate = self
 
@@ -204,9 +219,9 @@ final class MainWindowController: NSWindowController {
         background.addSubview(scrollView)
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: background.topAnchor, constant: 8),
-            scrollView.leadingAnchor.constraint(equalTo: background.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: background.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: identity.bottomAnchor, constant: 22),
+            scrollView.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 8),
+            scrollView.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -8),
             scrollView.bottomAnchor.constraint(equalTo: background.bottomAnchor),
         ])
         controller.view = background
@@ -216,21 +231,23 @@ final class MainWindowController: NSWindowController {
 
     private func makeMessageListController() -> NSViewController {
         let controller = NSViewController()
-        let container = NSView()
+        let container = WorkspaceSurface(WorkspaceStyle.surface)
 
-        listTitleLabel.font = .systemFont(ofSize: 20, weight: .semibold)
+        listTitleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
         listCountLabel.font = .systemFont(ofSize: 12)
         listCountLabel.textColor = .secondaryLabelColor
 
         let headerText = NSStackView(views: [listTitleLabel, listCountLabel])
-        headerText.orientation = .vertical
-        headerText.alignment = .leading
-        headerText.spacing = 2
+        headerText.orientation = .horizontal
+        headerText.alignment = .centerY
+        headerText.spacing = 8
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("MessageColumn"))
         messageTable.addTableColumn(column)
         messageTable.headerView = nil
-        messageTable.rowHeight = 76
+        messageTable.rowHeight = 88
+        messageTable.backgroundColor = .clear
+        messageTable.focusRingType = .none
         messageTable.intercellSpacing = NSSize(width: 0, height: 1)
         messageTable.selectionHighlightStyle = .regular
         messageTable.dataSource = self
@@ -252,10 +269,10 @@ final class MainWindowController: NSWindowController {
             $0.translatesAutoresizingMaskIntoConstraints = false
         }
         NSLayoutConstraint.activate([
-            headerText.topAnchor.constraint(equalTo: container.topAnchor, constant: 68),
-            headerText.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 18),
+            headerText.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
+            headerText.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 22),
             headerText.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -18),
-            scrollView.topAnchor.constraint(equalTo: headerText.bottomAnchor, constant: 12),
+            scrollView.topAnchor.constraint(equalTo: headerText.bottomAnchor, constant: 20),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: loadMoreButton.topAnchor, constant: -6),
@@ -271,15 +288,16 @@ final class MainWindowController: NSWindowController {
 
     private func makeDetailController() -> NSViewController {
         let controller = NSViewController()
-        let container = NSView()
+        let container = WorkspaceSurface(WorkspaceStyle.canvas)
 
         detailPlaceholder.font = .systemFont(ofSize: 15)
-        detailPlaceholder.textColor = .tertiaryLabelColor
+        detailPlaceholder.textColor = WorkspaceStyle.muted
 
         detailSourceLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-        detailSourceLabel.textColor = .secondaryLabelColor
-        detailTitleLabel.font = .systemFont(ofSize: 24, weight: .semibold)
+        detailSourceLabel.textColor = WorkspaceStyle.muted
+        detailTitleLabel.font = .systemFont(ofSize: 22, weight: .semibold)
         detailTitleLabel.maximumNumberOfLines = 3
+        detailTitleLabel.cell?.wraps = true; detailTitleLabel.cell?.isScrollable = false
         detailTitleLabel.isSelectable = true
         detailMetaLabel.font = .systemFont(ofSize: 12)
         detailMetaLabel.textColor = .secondaryLabelColor
@@ -289,6 +307,9 @@ final class MainWindowController: NSWindowController {
         detailBodyTextView.drawsBackground = false
         detailBodyTextView.font = .systemFont(ofSize: 15)
         detailBodyTextView.textContainerInset = NSSize(width: 0, height: 8)
+        detailBodyTextView.isVerticallyResizable = true
+        detailBodyTextView.isHorizontallyResizable = false
+        detailBodyTextView.autoresizingMask = [.width]
         detailBodyTextView.textContainer?.widthTracksTextView = true
 
         let bodyScrollView = NSScrollView()
@@ -296,7 +317,7 @@ final class MainWindowController: NSWindowController {
         bodyScrollView.drawsBackground = false
         bodyScrollView.documentView = detailBodyTextView
 
-        detailOpenButton.bezelStyle = .rounded
+        WorkspaceStyle.button(detailOpenButton, symbol: "arrow.up.right")
         detailOpenButton.target = self
         detailOpenButton.action = #selector(openSelectedEvent)
 
@@ -305,21 +326,21 @@ final class MainWindowController: NSWindowController {
             $0.translatesAutoresizingMaskIntoConstraints = false
         }
         NSLayoutConstraint.activate([
-            detailSourceLabel.topAnchor.constraint(equalTo: detailContent.topAnchor, constant: 78),
+            detailSourceLabel.topAnchor.constraint(equalTo: detailContent.topAnchor, constant: 26),
             detailSourceLabel.leadingAnchor.constraint(equalTo: detailContent.leadingAnchor, constant: 28),
-            detailSourceLabel.trailingAnchor.constraint(lessThanOrEqualTo: detailContent.trailingAnchor, constant: -28),
-            detailTitleLabel.topAnchor.constraint(equalTo: detailSourceLabel.bottomAnchor, constant: 10),
+            detailSourceLabel.trailingAnchor.constraint(lessThanOrEqualTo: detailOpenButton.leadingAnchor, constant: -12),
+            detailTitleLabel.topAnchor.constraint(equalTo: detailSourceLabel.bottomAnchor, constant: 24),
             detailTitleLabel.leadingAnchor.constraint(equalTo: detailContent.leadingAnchor, constant: 28),
             detailTitleLabel.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor, constant: -28),
-            detailMetaLabel.topAnchor.constraint(equalTo: detailTitleLabel.bottomAnchor, constant: 8),
+            detailMetaLabel.topAnchor.constraint(equalTo: detailTitleLabel.bottomAnchor, constant: 12),
             detailMetaLabel.leadingAnchor.constraint(equalTo: detailContent.leadingAnchor, constant: 28),
             detailMetaLabel.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor, constant: -28),
-            bodyScrollView.topAnchor.constraint(equalTo: detailMetaLabel.bottomAnchor, constant: 18),
+            bodyScrollView.topAnchor.constraint(equalTo: detailMetaLabel.bottomAnchor, constant: 24),
             bodyScrollView.leadingAnchor.constraint(equalTo: detailContent.leadingAnchor, constant: 28),
             bodyScrollView.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor, constant: -28),
-            bodyScrollView.bottomAnchor.constraint(equalTo: detailOpenButton.topAnchor, constant: -18),
-            detailOpenButton.leadingAnchor.constraint(equalTo: detailContent.leadingAnchor, constant: 28),
-            detailOpenButton.bottomAnchor.constraint(equalTo: detailContent.bottomAnchor, constant: -24),
+            bodyScrollView.bottomAnchor.constraint(equalTo: detailContent.bottomAnchor, constant: -24),
+            detailOpenButton.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor, constant: -28),
+            detailOpenButton.centerYAnchor.constraint(equalTo: detailSourceLabel.centerYAnchor),
         ])
 
         [detailPlaceholder, detailContent].forEach {
@@ -345,7 +366,7 @@ final class MainWindowController: NSWindowController {
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
         window?.toolbar = toolbar
-        window?.toolbarStyle = .unified
+        window?.toolbarStyle = .unifiedCompact
         searchField.placeholderString = "搜索消息"
         searchField.delegate = self
     }
@@ -435,7 +456,7 @@ final class MainWindowController: NSWindowController {
         detailSourceLabel.stringValue = "\(sourceTitle(event.source)) · \(event.category)"
         detailTitleLabel.stringValue = event.title
         detailMetaLabel.stringValue = fullDateFormatter.string(from: event.createdAt)
-        detailBodyTextView.string = event.body
+        detailBodyTextView.textStorage?.setAttributedString(WorkspaceStyle.readingText(event.body))
         detailOpenButton.isHidden = !EventOpener.canOpen(event)
         detailOpenButton.title = event.source == .codex && event.url == nil ? "打开 Codex" : "打开原页面"
     }
@@ -451,7 +472,7 @@ final class MainWindowController: NSWindowController {
 
     private func scopeTitle(_ scope: MessageScope) -> String {
         switch scope {
-        case .todoHistory: return "历史 Todo"
+        case .todoHistory: return "任务"
         case .all: return "全部消息"
         case .unread: return "未读消息"
         case let .source(source): return sourceTitle(source)
@@ -503,8 +524,8 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        guard tableView === sidebarTable else { return 76 }
-        return row < 2 ? 40 : 54
+        guard tableView === sidebarTable else { return 88 }
+        return row < 3 ? 36 : row == 3 ? 76 : 52
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -557,10 +578,10 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
         let countLabel = NSTextField(labelWithString: "\(count(for: item.scope))")
         let subtitleLabel = NSTextField(labelWithString: "")
 
-        imageView.contentTintColor = .secondaryLabelColor
+        imageView.contentTintColor = WorkspaceStyle.muted
         titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
-        countLabel.font = .systemFont(ofSize: 12)
-        countLabel.textColor = .secondaryLabelColor
+        countLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        countLabel.textColor = WorkspaceStyle.muted
         countLabel.alignment = .right
         subtitleLabel.font = .systemFont(ofSize: 11)
         subtitleLabel.textColor = .secondaryLabelColor
@@ -575,7 +596,7 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
         }
         NSLayoutConstraint.activate([
             imageView.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 10),
-            imageView.centerYAnchor.constraint(equalTo: cell.centerYAnchor, constant: row < 2 ? 0 : -6),
+            imageView.centerYAnchor.constraint(equalTo: cell.centerYAnchor, constant: row < 3 ? 0 : row == 3 ? 8 : -7),
             imageView.widthAnchor.constraint(equalToConstant: 18),
             imageView.heightAnchor.constraint(equalToConstant: 18),
             titleLabel.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 8),
@@ -587,53 +608,61 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
             subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
             subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -10),
         ])
-        subtitleLabel.isHidden = row < 2
+        if row == 3 {
+            let section = NSTextField(labelWithString: "消息来源")
+            section.font = .systemFont(ofSize: 10, weight: .semibold); section.textColor = WorkspaceStyle.muted
+            cell.addSubview(section); section.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                section.topAnchor.constraint(equalTo: cell.topAnchor, constant: 18),
+                section.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 10)
+            ])
+        }
+        subtitleLabel.isHidden = row < 3
         return cell
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        WorkspaceRowView()
     }
 
     private func messageCell(event: AppEvent) -> NSView {
         let cell = NSTableCellView()
-        let unreadDot = NSView()
-        let sourceImage = NSImageView(image: NSImage(systemSymbolName: sourceSymbol(event.source), accessibilityDescription: sourceTitle(event.source)) ?? NSImage())
-        let titleLabel = NSTextField(labelWithString: event.title)
-        let bodyLabel = NSTextField(labelWithString: event.body.replacingOccurrences(of: "\n", with: " "))
-        let timeLabel = NSTextField(labelWithString: relativeDateFormatter.localizedString(for: event.createdAt, relativeTo: Date()))
-
+        let unreadDot = WorkspaceSurface(event.readAt == nil ? WorkspaceStyle.accent : .clear)
+        let title = NSTextField(labelWithString: event.title)
+        let preview = NSTextField(labelWithString: event.body.replacingOccurrences(of: "\n", with: " "))
+        let source = NSTextField(labelWithString: sourceTitle(event.source))
+        let time = NSTextField(labelWithString: relativeDateFormatter.localizedString(for: event.createdAt, relativeTo: Date()))
         unreadDot.wantsLayer = true
-        unreadDot.layer?.cornerRadius = 4
-        unreadDot.layer?.backgroundColor = event.readAt == nil ? NSColor.controlAccentColor.cgColor : NSColor.clear.cgColor
-        sourceImage.contentTintColor = .secondaryLabelColor
-        titleLabel.font = .systemFont(ofSize: 13, weight: event.readAt == nil ? .semibold : .regular)
-        titleLabel.lineBreakMode = .byTruncatingTail
-        bodyLabel.font = .systemFont(ofSize: 12)
-        bodyLabel.textColor = .secondaryLabelColor
-        bodyLabel.lineBreakMode = .byTruncatingTail
-        timeLabel.font = .systemFont(ofSize: 11)
-        timeLabel.textColor = .tertiaryLabelColor
-        timeLabel.alignment = .right
-
-        [unreadDot, sourceImage, titleLabel, bodyLabel, timeLabel].forEach {
-            cell.addSubview($0)
-            $0.translatesAutoresizingMaskIntoConstraints = false
+        unreadDot.layer?.cornerRadius = 3
+        title.font = .systemFont(ofSize: 14, weight: event.readAt == nil ? .semibold : .medium)
+        title.lineBreakMode = .byTruncatingTail
+        preview.font = .systemFont(ofSize: 12)
+        preview.textColor = WorkspaceStyle.muted
+        preview.lineBreakMode = .byTruncatingTail
+        source.font = .systemFont(ofSize: 10, weight: .medium)
+        source.textColor = WorkspaceStyle.muted
+        time.font = .systemFont(ofSize: 10)
+        time.textColor = WorkspaceStyle.muted
+        time.alignment = .right
+        for view in [unreadDot, title, preview, source, time] {
+            cell.addSubview(view); view.translatesAutoresizingMaskIntoConstraints = false
         }
         NSLayoutConstraint.activate([
-            unreadDot.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 10),
-            unreadDot.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            unreadDot.widthAnchor.constraint(equalToConstant: 8),
-            unreadDot.heightAnchor.constraint(equalToConstant: 8),
-            sourceImage.leadingAnchor.constraint(equalTo: unreadDot.trailingAnchor, constant: 9),
-            sourceImage.topAnchor.constraint(equalTo: cell.topAnchor, constant: 15),
-            sourceImage.widthAnchor.constraint(equalToConstant: 16),
-            sourceImage.heightAnchor.constraint(equalToConstant: 16),
-            titleLabel.leadingAnchor.constraint(equalTo: sourceImage.trailingAnchor, constant: 7),
-            titleLabel.centerYAnchor.constraint(equalTo: sourceImage.centerYAnchor),
-            timeLabel.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -12),
-            timeLabel.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-            timeLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 90),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: timeLabel.leadingAnchor, constant: -8),
-            bodyLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            bodyLabel.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -12),
-            bodyLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 7),
+            unreadDot.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 14),
+            unreadDot.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            unreadDot.widthAnchor.constraint(equalToConstant: 6),
+            unreadDot.heightAnchor.constraint(equalToConstant: 6),
+            title.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 28),
+            title.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -18),
+            title.topAnchor.constraint(equalTo: source.bottomAnchor, constant: 6),
+            preview.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            preview.trailingAnchor.constraint(equalTo: title.trailingAnchor),
+            preview.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 5),
+            source.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            source.topAnchor.constraint(equalTo: cell.topAnchor, constant: 12),
+            time.trailingAnchor.constraint(equalTo: title.trailingAnchor),
+            time.centerYAnchor.constraint(equalTo: source.centerYAnchor),
+            source.trailingAnchor.constraint(lessThanOrEqualTo: time.leadingAnchor, constant: -8)
         ])
         return cell
     }
@@ -661,7 +690,7 @@ extension MainWindowController: NSToolbarDelegate {
         case .automaticMergeB:
             let item = NSToolbarItem(itemIdentifier: itemIdentifier)
             item.label = "自动合B"
-            mergeBButton.bezelStyle = .rounded
+            WorkspaceStyle.button(mergeBButton, symbol: "bolt.horizontal.circle")
             mergeBButton.target = self
             mergeBButton.action = #selector(toggleMergeB)
             item.view = mergeBButton
