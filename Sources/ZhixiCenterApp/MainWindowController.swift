@@ -464,14 +464,15 @@ final class MainWindowController: NSWindowController {
         header.identifier = .init("workspace-header")
         let windowControls = NSStackView()
         windowControls.spacing = 8
-        let actions: [(NSWindow.ButtonType, Selector, String)] = [
-            (.closeButton, #selector(NSWindow.performClose(_:)), "关闭窗口"),
-            (.miniaturizeButton, #selector(NSWindow.performMiniaturize(_:)), "最小化窗口"),
-            (.zoomButton, #selector(NSWindow.performZoom(_:)), "缩放窗口")
+        let actions: [(String, Selector, String)] = [
+            ("xmark", #selector(NSWindow.performClose(_:)), "关闭窗口"),
+            ("minus", #selector(NSWindow.performMiniaturize(_:)), "最小化窗口"),
+            ("arrow.up.left.and.arrow.down.right", #selector(NSWindow.performZoom(_:)), "缩放窗口")
         ]
-        for (type, action, label) in actions {
-            guard let button = NSWindow.standardWindowButton(type, for: window!.styleMask) else { continue }
+        for (symbol, action, label) in actions {
+            let button = WorkspaceWindowButton(symbol: symbol)
             button.target = window; button.action = action
+            button.toolTip = label
             button.setAccessibilityLabel(label)
             windowControls.addArrangedSubview(button)
             button.widthAnchor.constraint(equalToConstant: 14).isActive = true
@@ -888,6 +889,64 @@ private final class WorkspaceWindowHeader: NSView {
     override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
 }
 
+private final class WorkspaceWindowButton: NSButton {
+    private let glyph = NSImageView()
+    private var hovering = false
+
+    init(symbol: String) {
+        super.init(frame: .zero)
+        isBordered = false
+        setButtonType(.momentaryPushIn)
+        glyph.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        glyph.symbolConfiguration = .init(pointSize: 7, weight: .bold)
+        glyph.contentTintColor = WorkspaceStyle.onAccent
+        glyph.setAccessibilityElement(false)
+        glyph.isHidden = true
+        addSubview(glyph)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === glyph ? self : hit
+    }
+
+    override func layout() {
+        super.layout()
+        glyph.frame = bounds.insetBy(dx: 3, dy: 3)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let circle = NSBezierPath(ovalIn: bounds.insetBy(dx: 0.55, dy: 0.55))
+        let active = hovering || isHighlighted
+        (active ? WorkspaceStyle.accent : WorkspaceStyle.outline).withAlphaComponent(active ? 1 : 0.62).setFill()
+        circle.fill()
+        WorkspaceStyle.muted.withAlphaComponent(0.32).setStroke()
+        circle.lineWidth = 0.7
+        circle.stroke()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .inVisibleRect, .mouseEnteredAndExited],
+                                       owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        hovering = true
+        glyph.isHidden = false
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        glyph.isHidden = true
+        needsDisplay = true
+    }
+}
+
 private final class CenteredNavigationIcon: NSImageView {
     override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
 }
@@ -896,12 +955,23 @@ private final class WorkspaceNavigationRow: NSTableRowView {
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
     override var isSelected: Bool { didSet { updateIcon(); needsDisplay = true } }
     override func didAddSubview(_ subview: NSView) { super.didAddSubview(subview); updateIcon() }
-    override func drawBackground(in dirtyRect: NSRect) { drawPill() }
-    override func drawSelection(in dirtyRect: NSRect) { drawPill() }
-    private func drawPill() {
-        let shape = NSBezierPath(roundedRect: NSRect(x: bounds.midX - 24, y: bounds.midY - 24, width: 48, height: 48), xRadius: 8, yRadius: 8)
-        (isSelected ? WorkspaceStyle.selection : WorkspaceStyle.surface.withAlphaComponent(0.7)).setFill(); shape.fill()
-        if isSelected { WorkspaceMangaStyle.ink.setStroke(); shape.lineWidth = 1.5; shape.stroke() }
+    override func drawBackground(in dirtyRect: NSRect) { drawTile() }
+    override func drawSelection(in dirtyRect: NSRect) {}
+    private func drawTile() {
+        let tile = NSRect(x: bounds.midX - 24, y: bounds.midY - 24, width: 48, height: 48)
+        let shape = NSBezierPath()
+        shape.move(to: CGPoint(x: tile.minX + 5, y: tile.minY))
+        shape.line(to: CGPoint(x: tile.maxX, y: tile.minY + 4))
+        shape.line(to: CGPoint(x: tile.maxX - 4, y: tile.maxY))
+        shape.line(to: CGPoint(x: tile.minX, y: tile.maxY - 4))
+        shape.close()
+        (isSelected ? WorkspaceStyle.selection : WorkspaceStyle.surface).setFill()
+        shape.fill()
+        if isSelected {
+            WorkspaceMangaStyle.ink.setStroke()
+            shape.lineWidth = 1.7
+            shape.stroke()
+        }
     }
     private func updateIcon() {
         func tint(_ view: NSView) {
