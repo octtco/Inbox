@@ -10,9 +10,9 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
     private var selectedID: String?
     private var search = ""
     var onSearchReset: (() -> Void)?
+    var onOpenProgress: ((String) -> Void)?
     private let collection = NSCollectionView()
     private let boardLayout = TaskBoardLayout()
-    private let taskViewMode = WorkspaceSegmentedControl(labels: ["卡片", "进度"], showsGlass: false)
     private let dateMode = WorkspacePicker(symbol: "calendar.badge.clock")
     private let week = WorkspaceSegmentedControl(labels: Array(repeating: "", count: 7), showsGlass: false, equallySized: true)
     private var weekDays: [String] = []
@@ -21,7 +21,7 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
     private var selectedScheduleDay: String?
     private let statistics = NSStackView()
     private let emptyLabel = NSTextField(wrappingLabelWithString: "")
-    private let status = WorkspaceSegmentedControl(labels: ["全部", "待办", "已完成", "已删除", "执行中", "待处理"])
+    private let status = WorkspaceSegmentedControl(labels: ["全部", "待办", "已完成", "已删除", "执行中", "待处理"], showsGlass: false)
     private let dates = WorkspacePicker(symbol: "calendar")
     private let count = NSTextField(labelWithString:"")
     private let sections = NSStackView()
@@ -29,12 +29,8 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
     private var detailScroll: NSScrollView { readingPage.scrollView }
     private var expandedSections: [String: Set<String>] = [:]
     private let executionSummary = WorkspaceExecutionSummary()
-    private let timeline = WorkspaceTaskTimeline()
-    private let fullProgress = WorkspaceTaskProgressPanel()
     private let openProgressButton = WorkspaceButton(title: "查看完整进度", target: nil, action: nil)
     private let progressEntry = NSStackView()
-    private var boardViews: [NSView] = []
-    private var boardNeedsRefresh = false
     private var storeRefreshScheduled = false
     private let detailTags = WorkspaceTagList()
     private let detailTitle = NSTextField(wrappingLabelWithString: "选择一项待办")
@@ -63,13 +59,11 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         dateMode.target = self; dateMode.action = #selector(dateModeChanged)
         dateMode.setAccessibilityLabel("日期筛选方式")
         count.textColor = WorkspaceStyle.muted; count.font = .systemFont(ofSize: 12)
-        taskViewMode.target = self; taskViewMode.action = #selector(taskViewModeChanged)
-        taskViewMode.setAccessibilityLabel("任务视图")
-        let dateRow = NSStackView(views: [dateMode, dates]); dateRow.spacing = 8
-        let displayRow = NSStackView(views: [taskViewMode, NSView(), count]); displayRow.spacing = 8
-        displayRow.alignment = .centerY
-        let filters = NSStackView(views: [status, dateRow, displayRow])
-        displayRow.widthAnchor.constraint(equalTo: filters.widthAnchor).isActive = true
+        let dateRow = NSStackView(views: [dateMode, dates, NSView(), count])
+        dateRow.spacing = 8
+        dateRow.alignment = .centerY
+        let filters = NSStackView(views: [status, dateRow])
+        dateRow.widthAnchor.constraint(equalTo: filters.widthAnchor).isActive = true
         filters.identifier = .init("task-filters")
         filters.orientation = .vertical; filters.alignment = .leading; filters.spacing = 8
         let list = NSViewController(); list.view = WorkspaceSurface(WorkspaceStyle.canvas)
@@ -79,7 +73,6 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         collection.backgroundColors = [.clear]; collection.isSelectable = true
         collection.allowsMultipleSelection = false
         collection.register(TaskCardItem.self, forItemWithIdentifier: .init("task-card"))
-        collection.register(WorkspaceTaskProgressItem.self, forItemWithIdentifier: .init("task-progress"))
         collection.dataSource = self; collection.delegate = self
         collection.setAccessibilityLabel("任务卡片看板")
         scroll.documentView = collection
@@ -135,7 +128,7 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         WorkspaceStyle.button(openProgressButton, symbol: "list.bullet.rectangle")
         progressEntry.orientation = .horizontal
         progressEntry.addArrangedSubview(openProgressButton); progressEntry.addArrangedSubview(NSView())
-        readingPage.add(actionRow); readingPage.add(progressEntry); readingPage.add(timeline); readingPage.add(sections)
+        readingPage.add(actionRow); readingPage.add(progressEntry); readingPage.add(sections)
         right.view.addSubview(readingPage); readingPage.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             readingPage.topAnchor.constraint(equalTo: right.view.topAnchor),
@@ -147,17 +140,15 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         let leftItem = NSSplitViewItem(viewController: list); leftItem.minimumThickness = 450
         let rightItem = NSSplitViewItem(viewController: right); rightItem.minimumThickness = 370; rightItem.maximumThickness = 460
         split.addSplitViewItem(leftItem); split.addSplitViewItem(rightItem); addChild(split)
-        boardViews = [header, split.view]
-        fullProgress.isHidden = true
-        fullProgress.onBack = { [weak self] in self?.closeFullProgress() }
-        for child in boardViews + [fullProgress] { view.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
+        for child in [header, split.view] {
+            view.addSubview(child)
+            child.translatesAutoresizingMaskIntoConstraints = false
+        }
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: view.topAnchor), header.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
             header.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24), header.heightAnchor.constraint(equalToConstant: 118),
             split.view.topAnchor.constraint(equalTo: header.bottomAnchor), split.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            split.view.trailingAnchor.constraint(equalTo: view.trailingAnchor), split.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            fullProgress.topAnchor.constraint(equalTo: view.topAnchor), fullProgress.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            fullProgress.trailingAnchor.constraint(equalTo: view.trailingAnchor), fullProgress.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            split.view.trailingAnchor.constraint(equalTo: view.trailingAnchor), split.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(storeChanged), name: .todoStoreDidChange, object: nil)
         reload()
@@ -165,8 +156,8 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
 
     private func makeHeader() -> NSView {
         let root = NSView()
-        let schedule = WorkspaceGlassSurface(radius: 26)
-        schedule.layer?.cornerRadius = 24
+        let schedule = WorkspaceSurface(WorkspaceStyle.surface)
+        schedule.layer?.cornerRadius = 8
         let label = NSTextField(labelWithString: "跟进日程")
         label.font = .systemFont(ofSize: 12, weight: .medium); label.textColor = WorkspaceStyle.muted
         weekLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular); weekLabel.textColor = WorkspaceStyle.muted
@@ -185,9 +176,9 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         WorkspaceStyle.button(all); all.setAccessibilityLabel("清除日程筛选")
         all.widthAnchor.constraint(equalToConstant: 56).isActive = true
         let row = NSStackView(views: [label, weekLabel, previous, week, next, all]); row.spacing = 8; row.distribution = .fill
-        schedule.content.addSubview(row); row.translatesAutoresizingMaskIntoConstraints = false
+        schedule.addSubview(row); row.translatesAutoresizingMaskIntoConstraints = false
         let title = NSTextField(labelWithString: "我的任务")
-        title.font = .systemFont(ofSize: 26, weight: .bold)
+        title.font = .systemFont(ofSize: 29, weight: .heavy)
         let create = WorkspaceButton(title: "新建任务", target: self, action: #selector(createTask))
         WorkspaceStyle.button(create, primary: true, symbol: "plus")
         let floatingButton = WorkspaceButton(title: "", target: self, action: #selector(toggleFloating))
@@ -259,34 +250,45 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
     private var selectedRecordDay: String?
     @objc private func dateModeChanged() { dates.selectItem(at: 0); selectedRecordDay = nil; selectedScheduleDay = nil; reload() }
     @objc private func createTask() {
-        let alert = NSAlert(); alert.messageText = "新建任务"; alert.informativeText = "写下需要完成的事，创建后可编辑日期和执行配置。"
-        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 28))
-        input.placeholderString = "任务标题"; input.setAccessibilityLabel("任务标题")
-        alert.accessoryView = input; alert.addButton(withTitle: "创建"); alert.addButton(withTitle: "取消")
         guard let window = view.window else { return }
+        presentCreateTask(in: window) { [weak self] id in
+            guard let self else { return }
+            self.status.selectedSegment = 0
+            self.search = ""
+            self.onSearchReset?()
+            self.dates.selectItem(at: 0)
+            self.selectedScheduleDay = nil
+            self.selectedRecordDay = nil
+            self.reload()
+            self.selectTask(id)
+        }
+    }
+
+    func presentCreateTask(in window: NSWindow, onCreated: @escaping (String) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "新建任务"
+        alert.informativeText = "写下需要完成的事，创建后可编辑日期和执行配置。"
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 28))
+        input.placeholderString = "任务标题"
+        input.setAccessibilityLabel("任务标题")
+        alert.accessoryView = input
+        alert.addButton(withTitle: "创建")
+        alert.addButton(withTitle: "取消")
+        alert.window.initialFirstResponder = input
         alert.beginSheetModal(for: window) { [weak self] result in
             guard result == .alertFirstButtonReturn, let self else { return }
             let title = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { return }
             do {
                 try self.store.add(title, day: Day.string())
-                self.status.selectedSegment = 0; self.search = ""; self.onSearchReset?(); self.dates.selectItem(at: 0)
-                self.selectedScheduleDay = nil; self.selectedRecordDay = nil
-                self.reload(); if let item = self.store.items.last { self.selectTask(item.id) }
-            } catch { let errorAlert = NSAlert(error: error); errorAlert.beginSheetModal(for: window) }
+                if let task = self.store.items.last { onCreated(task.id) }
+            } catch { NSAlert(error: error).beginSheetModal(for: window) }
         }
-        alert.window.initialFirstResponder = input
     }
     deinit { NotificationCenter.default.removeObserver(self) }
     func setSearch(_ text:String) {guard search != text else { return };search=text;reload()}
     func reload() {
         guard isViewLoaded else {return}
-        if !fullProgress.isHidden {
-            boardNeedsRefresh = true
-            fullProgress.update(tasks: store.history())
-            return
-        }
-        boardNeedsRefresh = false
         let selectedDay = selectedRecordDay ?? (dates.selectedItem?.representedObject as? String)
         dates.removeAllItems(); dates.addItem(withTitle: "所有日期")
         let mode = dateMode.indexOfSelectedItem
@@ -304,12 +306,7 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
                 let actual = mode == 0 ? item.scheduledDay : mode == 1 ? item.deadline : item.historyDay
                 if actual != day { return false }
             }
-            if query.isEmpty { return true }
-            var fields: [String] = [item.title, item.codeName ?? "", item.bundleID ?? "", item.reason ?? "", item.suggestedTitle ?? ""]
-            fields.append(item.execution?.lastResult ?? "")
-            fields.append(item.execution?.lastError ?? "")
-            fields.append(contentsOf: (item.sources ?? []).map { $0.title + " " + $0.body })
-            return fields.joined(separator: " ").localizedCaseInsensitiveContains(query)
+            return TaskPresentation.matches(item, query: query)
         }
         count.stringValue = "\(items.count) 项任务"
         emptyLabel.stringValue = store.items.isEmpty ? "还没有任务\n点击「新建任务」，记录需要完成的事。" : "没有符合条件的任务\n试试其他状态、日期或关键词。"
@@ -353,31 +350,8 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         if sender === dates { selectedRecordDay = nil; selectedScheduleDay = nil }
         reload()
     }
-    @objc private func taskViewModeChanged() {
-        let showsProgress = taskViewMode.selectedSegment == 1
-        guard showsProgress != boardLayout.showsProgress else { return }
-        boardLayout.showsProgress = showsProgress
-        collection.setAccessibilityLabel(showsProgress ? "任务进度列表" : "任务卡片看板")
-        reload()
-        if !collection.selectionIndexPaths.isEmpty {
-            collection.scrollToItems(at: collection.selectionIndexPaths, scrollPosition: .nearestVerticalEdge)
-        }
-    }
     @objc private func openFullProgress() {
-        guard let id = selectedID else { return }
-        boardViews.forEach { $0.isHidden = true }
-        fullProgress.isHidden = false
-        fullProgress.show(taskID: id, tasks: store.history())
-        view.window?.makeFirstResponder(fullProgress.backButton)
-    }
-    private func closeFullProgress() {
-        fullProgress.isHidden = true
-        boardViews.forEach { $0.isHidden = false }
-        if boardNeedsRefresh || storeRefreshScheduled {
-            storeRefreshScheduled = false
-            reload()
-        }
-        if !openProgressButton.isHiddenOrHasHiddenAncestor { view.window?.makeFirstResponder(openProgressButton) }
+        if let selectedID { onOpenProgress?(selectedID) }
     }
     @objc private func toggleFloating() {floating.toggleFloating()}
     private var selected:TodoItem? {items.first(where:{$0.id==selectedID})}
@@ -390,7 +364,7 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
             detailTitle.stringValue = items.isEmpty ? "暂无待办记录" : "选择一项待办"
             detailTitle.toolTip = nil; detailStatus.stringValue = "任务详情"
             detailTags.setTags([], primaryFirst: false)
-            executionSummary.update(nil); timeline.update(nil)
+            executionSummary.update(nil)
             clearSections()
             let hint = NSTextField(wrappingLabelWithString: items.isEmpty ? "试试切换状态、日期，或调整搜索关键词。" : "在左侧选择一项，查看安排、执行进度与消息来源。")
             hint.font = .systemFont(ofSize: 13); hint.textColor = WorkspaceStyle.muted
@@ -405,7 +379,6 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         detailTags.setTags(presentation.tags, primaryFirst: presentation.kind != nil, fullTexts: presentation.fullTags)
         detailStatus.stringValue = item.historyStatus.rawValue + (item.needsReview ? " · 待确认" : "")
         executionSummary.update(item.execution, sources: item.sources ?? [])
-        timeline.update(item)
         restoreButton.isHidden = !item.deleted
         func time(_ date:Date?) -> String {guard let date else{return "未记录（旧数据）"};let f=DateFormatter();f.dateFormat="yyyy-MM-dd HH:mm";return f.string(from:date)}
         var parts = ["任务要求\n" + presentation.requirements.map { "•  " + $0 }.joined(separator: "\n"),
@@ -554,10 +527,6 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
     @objc private func openSources() {if let item=selected {floating.showSources(item,parent:view.window)}}
     func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int { items.count }
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
-        if boardLayout.showsProgress {
-            let row = collectionView.makeItem(withIdentifier: .init("task-progress"), for: indexPath) as! WorkspaceTaskProgressItem
-            row.configure(items[indexPath.item]); return row
-        }
         let card = collectionView.makeItem(withIdentifier: .init("task-card"), for: indexPath) as! TaskCardItem
         card.configure(items[indexPath.item]); return card
     }
@@ -567,16 +536,15 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
 }
 
 private final class TaskBoardLayout: NSCollectionViewLayout {
-    var showsProgress = false { didSet { invalidateLayout() } }
     private var attributes: [NSCollectionViewLayoutAttributes] = []
     private var size = NSSize.zero
     override func prepare() {
         guard let collectionView else { return }
         let width = max(240, collectionView.enclosingScrollView?.contentView.bounds.width ?? collectionView.bounds.width)
         let available = width - 32
-        let columns = showsProgress ? 1 : max(1, min(3, Int((available + 14) / 224)))
-        let rowHeight: CGFloat = showsProgress ? 84 : 188
-        let rowStride: CGFloat = showsProgress ? 92 : 202
+        let columns = max(1, min(3, Int((available + 14) / 224)))
+        let rowHeight: CGFloat = 188
+        let rowStride: CGFloat = 202
         let cardWidth = floor((available - CGFloat(columns - 1) * 14) / CGFloat(columns))
         let count = collectionView.numberOfItems(inSection: 0)
         attributes = (0..<count).map { index in
@@ -656,12 +624,12 @@ private final class TaskCardSurface: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
-        layer?.cornerRadius = 22
+        layer?.cornerRadius = 8
         layer?.backgroundColor = (selected ? WorkspaceStyle.selection : WorkspaceStyle.surface).cgColor
-        layer?.borderWidth = selected ? 1.5 : hovering ? 1 : 0.5
-        layer?.borderColor = (selected || hovering ? WorkspaceStyle.accent.withAlphaComponent(0.6) : WorkspaceStyle.outline.withAlphaComponent(0.5)).cgColor
-        layer?.shadowColor = NSColor.black.cgColor; layer?.shadowOpacity = 0.035
-        layer?.shadowRadius = 8; layer?.shadowOffset = NSSize(width: 0, height: -3)
+        layer?.borderWidth = selected ? 2.25 : hovering ? 1.5 : 1
+        layer?.borderColor = (selected || hovering ? WorkspaceMangaStyle.ink : WorkspaceStyle.outline).cgColor
+        layer?.shadowColor = WorkspaceMangaStyle.ink.cgColor; layer?.shadowOpacity = selected || hovering ? 0.85 : 0.26
+        layer?.shadowRadius = 0; layer?.shadowOffset = NSSize(width: 2, height: -3)
     }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

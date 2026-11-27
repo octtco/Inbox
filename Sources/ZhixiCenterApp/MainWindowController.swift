@@ -14,30 +14,36 @@ final class MainWindowController: NSWindowController {
     private var sourceUnreadCounts: [EventSource: Int] = [:]
     var onReadStateChanged: (() -> Void)?
 
-    private enum MessageScope: Equatable {
+    private enum WorkspaceScope: Equatable {
         case all
         case unread
         case todoHistory
+        case taskProgress
         case source(EventSource)
+
+        var isTaskWorkspace: Bool { self == .todoHistory || self == .taskProgress }
     }
 
     private struct SidebarItem {
-        let scope: MessageScope
+        let scope: WorkspaceScope
         let title: String
         let symbol: String
     }
 
     private let todoStore: TodoStore
     private let historyController: TodoHistoryController
+    private let progressView = WorkspaceProgressView()
     private var contentSplit: NSSplitViewController!
     private var messageListItem: NSSplitViewItem!
     private var messageDetailItem: NSSplitViewItem!
     private var historyItem: NSSplitViewItem!
-    private var showingHistory = false
+    private var progressItem: NSSplitViewItem!
+    private var activeTaskItem: NSSplitViewItem?
+    private var todoRefreshScheduled = false
     private let store: EventStore
     private let pageSize = 100
     private var loadedLimit = 100
-    private var selectedScope: MessageScope = .todoHistory
+    private var selectedScope: WorkspaceScope = .todoHistory
     private var events: [AppEvent] = []
     private var totalCount = 0
     private var allCount = 0
@@ -67,6 +73,7 @@ final class MainWindowController: NSWindowController {
 
     private let sidebarItems: [SidebarItem] = [
         SidebarItem(scope: .todoHistory, title: "任务看板", symbol: "square.grid.2x2"),
+        SidebarItem(scope: .taskProgress, title: "任务进度", symbol: "point.topleft.down.to.point.bottomright.curvepath"),
         SidebarItem(scope: .all, title: "全部消息", symbol: "tray.full"),
 
     ]
@@ -98,6 +105,17 @@ final class MainWindowController: NSWindowController {
         configureContent()
         configureToolbar()
         historyController.onSearchReset = { [weak self] in self?.searchField.stringValue = "" }
+        historyController.onOpenProgress = { [weak self] id in
+            self?.selectWorkspace(.taskProgress)
+            self?.progressView.showTask(id)
+        }
+        progressView.onCreateTask = { [weak self] in
+            guard let self, let window = self.window else { return }
+            self.historyController.presentCreateTask(in: window) { [weak self] id in
+                self?.refreshProgress()
+                self?.progressView.showTask(id)
+            }
+        }
         NotificationCenter.default.addObserver(self,selector:#selector(todoChanged),name:.todoStoreDidChange,object:nil)
         reload()
     }
@@ -116,7 +134,7 @@ final class MainWindowController: NSWindowController {
     func setStatus(_ status: String, for source: EventSource) {
         statuses[source] = status
         updateSourceHints()
-        sidebarTable.reloadData()
+        refreshSidebar()
     }
 
     func setMergeBEnabled(_ enabled: Bool) {
@@ -138,25 +156,65 @@ final class MainWindowController: NSWindowController {
     }
 
     deinit {NotificationCenter.default.removeObserver(self)}
-    @objc private func todoChanged(_ note:Notification) {
-        guard let changed=note.object as? TodoStore, changed === todoStore else{return}
-        DispatchQueue.main.async{[weak self] in self?.sidebarTable.reloadData()}
+    @objc private func todoChanged(_ note: Notification) {
+        guard let changed = note.object as? TodoStore, changed === todoStore else { return }
+        if Thread.isMainThread { scheduleTodoRefresh() }
+        else { DispatchQueue.main.async { [weak self] in self?.scheduleTodoRefresh() } }
     }
+
+    private func scheduleTodoRefresh() {
+        guard !todoRefreshScheduled else { return }
+        todoRefreshScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.todoRefreshScheduled = false
+            self.refreshSidebar()
+            if self.selectedScope == .taskProgress { self.refreshProgress() }
+        }
+    }
+
     func showTodoHistory() {
         show()
-        if let index=sidebarItems.firstIndex(where:{$0.scope == .todoHistory}) {sidebarTable.selectRowIndexes(IndexSet(integer:index),byExtendingSelection:false)}
+        selectWorkspace(.todoHistory)
     }
-    private func updateHistoryVisibility() {
-        let needed=selectedScope == .todoHistory
-        searchField.placeholderString = needed ? "搜索任务、项目或执行结果" : "搜索原始消息"
-        guard needed != showingHistory else{return}
-        if needed {
-            contentSplit.removeSplitViewItem(messageDetailItem);contentSplit.removeSplitViewItem(messageListItem)
-            contentSplit.addSplitViewItem(historyItem)
-        } else {
-            contentSplit.removeSplitViewItem(historyItem);contentSplit.addSplitViewItem(messageListItem);contentSplit.addSplitViewItem(messageDetailItem)
+
+    private func refreshSidebar() {
+        sidebarTable.reloadData(forRowIndexes: IndexSet(integersIn: sidebarItems.indices),
+                                columnIndexes: IndexSet(integer: 0))
+    }
+
+    private func selectWorkspace(_ scope: WorkspaceScope) {
+        guard let index = sidebarItems.firstIndex(where: { $0.scope == scope }) else { return }
+        sidebarTable.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+    }
+
+    private func refreshProgress() {
+        progressView.update(tasks: todoStore.history(), search: searchField.stringValue)
+    }
+
+    private func updateWorkspaceVisibility() {
+        searchField.placeholderString = selectedScope.isTaskWorkspace ? "搜索任务、项目或执行结果" : "搜索原始消息"
+        let next: NSSplitViewItem?
+        switch selectedScope {
+        case .todoHistory: next = historyItem
+        case .taskProgress: next = progressItem
+        default: next = nil
         }
-        showingHistory=needed
+        guard next !== activeTaskItem else { return }
+        if let activeTaskItem {
+            contentSplit.removeSplitViewItem(activeTaskItem)
+        } else {
+            contentSplit.removeSplitViewItem(messageDetailItem)
+            contentSplit.removeSplitViewItem(messageListItem)
+        }
+
+        if let next {
+            contentSplit.addSplitViewItem(next)
+        } else {
+            contentSplit.addSplitViewItem(messageListItem)
+            contentSplit.addSplitViewItem(messageDetailItem)
+        }
+        activeTaskItem = next
     }
     private func configureWindow() {
         guard let window else { return }
@@ -195,6 +253,10 @@ final class MainWindowController: NSWindowController {
 
         messageListItem=listItem;messageDetailItem=detailItem
         historyItem=NSSplitViewItem(viewController:historyController);historyItem.minimumThickness=540
+        let progressController = NSViewController()
+        progressController.view = progressView
+        progressItem = NSSplitViewItem(viewController: progressController)
+        progressItem.minimumThickness = 540
         splitController.addSplitViewItem(sidebarItem)
         splitController.addSplitViewItem(listItem)
         splitController.addSplitViewItem(detailItem)
@@ -390,7 +452,7 @@ final class MainWindowController: NSWindowController {
 
     private func configureToolbar() {
         window?.toolbar = nil
-        searchField.placeholderString = selectedScope == .todoHistory ? "搜索任务、项目或执行结果" : "搜索原始消息"
+        searchField.placeholderString = selectedScope.isTaskWorkspace ? "搜索任务、项目或执行结果" : "搜索原始消息"
         searchField.delegate = self
         searchField.isBordered = false; searchField.drawsBackground = false
         searchField.focusRingType = .none; searchField.font = .systemFont(ofSize: 13)
@@ -473,18 +535,19 @@ final class MainWindowController: NSWindowController {
                 ($0, try store.eventCount(source: $0))
             })
             sourceUnreadCounts = try Dictionary(uniqueKeysWithValues: EventSource.allCases.map { ($0, try store.eventCount(source: $0, unreadOnly: true)) })
-            sidebarTable.reloadData()
+            refreshSidebar()
         } catch {}
     }
 
     private func reloadMessages(preserving eventID: String? = nil) {
         guard contentSplit != nil else{return}
-        updateHistoryVisibility()
-        if selectedScope == .todoHistory {historyController.setSearch(searchField.stringValue);return}
+        updateWorkspaceVisibility()
+        if selectedScope == .todoHistory { historyController.setSearch(searchField.stringValue); return }
+        if selectedScope == .taskProgress { refreshProgress(); return }
         let source: EventSource?
         let unreadOnly: Bool
         switch selectedScope {
-        case .todoHistory: return
+        case .todoHistory, .taskProgress: return
         case .all:
             source = nil
             unreadOnly = false
@@ -520,7 +583,7 @@ final class MainWindowController: NSWindowController {
         case .source(.feishu): sourcePicker.selectItem(at: 2)
         case .source(.gotYourFiles): sourcePicker.selectItem(at: 3)
         case .source(.codex): sourcePicker.selectItem(at: 4)
-        case .todoHistory: break
+        case .todoHistory, .taskProgress: break
         }
         updateSourceHints()
         let scopedUnread: Int
@@ -561,18 +624,19 @@ final class MainWindowController: NSWindowController {
         detailOpenButton.title = event.source == .codex && event.url == nil ? "打开 Codex" : "打开原页面"
     }
 
-    private func count(for scope: MessageScope) -> Int {
+    private func count(for scope: WorkspaceScope) -> Int {
         switch scope {
-        case .todoHistory: return todoStore.items.filter { !$0.deleted && !$0.completed }.count
+        case .todoHistory, .taskProgress: return todoStore.items.filter { !$0.deleted && !$0.completed }.count
         case .all: return allCount
         case .unread: return unreadCount
         case let .source(source): return sourceCounts[source] ?? 0
         }
     }
 
-    private func scopeTitle(_ scope: MessageScope) -> String {
+    private func scopeTitle(_ scope: WorkspaceScope) -> String {
         switch scope {
-        case .todoHistory: return "任务"
+        case .todoHistory: return "任务看板"
+        case .taskProgress: return "任务进度"
         case .all: return "全部消息"
         case .unread: return "未读消息"
         case let .source(source): return sourceTitle(source)
@@ -659,7 +723,7 @@ final class MainWindowController: NSWindowController {
     }
 
     @objc private func markAllRead() {
-        guard selectedScope != .todoHistory else{return}
+        guard !selectedScope.isTaskWorkspace else { return }
         do {
             if case let .source(source) = selectedScope { try store.markAllRead(source: source) }
             else { try store.markAllRead() }
@@ -692,10 +756,17 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
         guard let tableView = notification.object as? NSTableView else { return }
         if tableView === sidebarTable {
             guard sidebarItems.indices.contains(tableView.selectedRow) else { return }
-            selectedScope = sidebarItems[tableView.selectedRow].scope
+            let next = sidebarItems[tableView.selectedRow].scope
+            let changed = next != selectedScope
+            selectedScope = next
             loadedLimit = pageSize
             selectedEventID = nil
             reloadMessages()
+            if changed && selectedScope == .taskProgress { progressView.showOverview(restoreFocus: false) }
+            if changed, let row = sidebarTable.rowView(atRow: sidebarTable.selectedRow, makeIfNecessary: false),
+               let cell = row.view(atColumn: 0) as? NSTableCellView, let icon = cell.imageView {
+                WorkspaceMangaStyle.react(on: icon)
+            }
             return
         }
 
@@ -736,13 +807,16 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
         let amount = count(for: item.scope)
         let badge = WorkspaceSurface(WorkspaceStyle.accent)
         badge.layer?.cornerRadius = 3
-        badge.isHidden = item.scope == .todoHistory || unreadCount == 0
+        badge.isHidden = item.scope.isTaskWorkspace || unreadCount == 0
         cell.setAccessibilityLabel(item.title + "，" + String(amount))
-        for child in [icon, badge] { cell.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
+        let label = WorkspaceStyle.label(item.title, size: 9, weight: .semibold)
+        cell.imageView = icon
+        for child in [icon, badge, label] { cell.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            icon.centerXAnchor.constraint(equalTo: cell.centerXAnchor), icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            icon.centerXAnchor.constraint(equalTo: cell.centerXAnchor), icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor, constant: -6),
+            label.centerXAnchor.constraint(equalTo: cell.centerXAnchor), label.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 2),
             icon.widthAnchor.constraint(equalToConstant: 22), icon.heightAnchor.constraint(equalToConstant: 22),
-            badge.centerXAnchor.constraint(equalTo: cell.centerXAnchor, constant: 15), badge.centerYAnchor.constraint(equalTo: cell.centerYAnchor, constant: -13),
+            badge.centerXAnchor.constraint(equalTo: cell.centerXAnchor, constant: 15), badge.centerYAnchor.constraint(equalTo: icon.centerYAnchor, constant: -9),
             badge.widthAnchor.constraint(equalToConstant: 6), badge.heightAnchor.constraint(equalToConstant: 6)
         ])
         return cell
@@ -797,6 +871,7 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
 
 extension MainWindowController: NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
+        if selectedScope == .taskProgress { progressView.showOverview(restoreFocus: false) }
         loadedLimit = pageSize
         selectedEventID = nil
         reloadMessages()
@@ -824,9 +899,9 @@ private final class WorkspaceNavigationRow: NSTableRowView {
     override func drawBackground(in dirtyRect: NSRect) { drawPill() }
     override func drawSelection(in dirtyRect: NSRect) { drawPill() }
     private func drawPill() {
-        let shape = NSBezierPath(roundedRect: NSRect(x: bounds.midX - 24, y: bounds.midY - 24, width: 48, height: 48), xRadius: 24, yRadius: 24)
+        let shape = NSBezierPath(roundedRect: NSRect(x: bounds.midX - 24, y: bounds.midY - 24, width: 48, height: 48), xRadius: 8, yRadius: 8)
         (isSelected ? WorkspaceStyle.selection : WorkspaceStyle.surface.withAlphaComponent(0.7)).setFill(); shape.fill()
-        if isSelected { WorkspaceStyle.accent.withAlphaComponent(0.2).setStroke(); shape.lineWidth = 1; shape.stroke() }
+        if isSelected { WorkspaceMangaStyle.ink.setStroke(); shape.lineWidth = 1.5; shape.stroke() }
     }
     private func updateIcon() {
         func tint(_ view: NSView) {
