@@ -199,10 +199,11 @@ public final class EventStore: @unchecked Sendable {
         return Int(sqlite3_column_int64(statement, 0))
     }
 
-    public func markAllRead() throws {
-        let statement = try prepare("UPDATE events SET read_at = ? WHERE read_at IS NULL;")
+    public func markAllRead(source: EventSource? = nil) throws {
+        let statement = try prepare("UPDATE events SET read_at = ? WHERE read_at IS NULL" + (source == nil ? ";" : " AND source = ?;"))
         defer { sqlite3_finalize(statement) }
         sqlite3_bind_double(statement, 1, Date().timeIntervalSince1970)
+        if let source { bind(source.rawValue, at: 2, in: statement) }
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw EventStoreError.execute(errorMessage)
         }

@@ -6,7 +6,12 @@ import TodoUI
 final class MainWindowController: NSWindowController {
     var onRefresh: (() -> Void)?
     var onToggleMergeB: (() -> Void)?
-    private let mergeBButton = NSButton(title: "自动合B：已开启", target: nil, action: nil)
+    private let mergeBButton = WorkspaceButton(title: "自动合 B：已开启", target: nil, action: nil)
+    private let automationButton = WorkspaceButton(title: "", target: nil, action: nil)
+    private let automationPopover = NSPopover()
+    private let sourcePicker = WorkspacePicker(symbol: "line.3.horizontal.decrease")
+    private let readButton = WorkspaceButton(title: "全部已读", target: nil, action: nil)
+    private var sourceUnreadCounts: [EventSource: Int] = [:]
     var onReadStateChanged: (() -> Void)?
 
     private enum MessageScope: Equatable {
@@ -32,7 +37,7 @@ final class MainWindowController: NSWindowController {
     private let store: EventStore
     private let pageSize = 100
     private var loadedLimit = 100
-    private var selectedScope: MessageScope = .all
+    private var selectedScope: MessageScope = .todoHistory
     private var events: [AppEvent] = []
     private var totalCount = 0
     private var allCount = 0
@@ -57,16 +62,13 @@ final class MainWindowController: NSWindowController {
     private let detailMetaLabel = NSTextField(labelWithString: "")
     private let detailBodyTextView = NSTextField(wrappingLabelWithString: "")
     private let detailOpenButton = WorkspaceButton(title: "打开原页面", target: nil, action: nil)
-    private let searchField = NSSearchField()
+    private let searchField = NSTextField()
     private var selectedEventID: String?
 
     private let sidebarItems: [SidebarItem] = [
+        SidebarItem(scope: .todoHistory, title: "任务看板", symbol: "square.grid.2x2"),
         SidebarItem(scope: .all, title: "全部消息", symbol: "tray.full"),
-        SidebarItem(scope: .unread, title: "未读消息", symbol: "circle.fill"),
-        SidebarItem(scope: .todoHistory, title: "任务", symbol: "checklist"),
-        SidebarItem(scope: .source(.feishu), title: "飞书", symbol: "message"),
-        SidebarItem(scope: .source(.gotYourFiles), title: "A 面变化", symbol: "folder.badge.gearshape"),
-        SidebarItem(scope: .source(.codex), title: "Codex", symbol: "terminal"),
+
     ]
 
     private let relativeDateFormatter: RelativeDateTimeFormatter = {
@@ -87,7 +89,7 @@ final class MainWindowController: NSWindowController {
         self.historyController = TodoHistoryController(store:todoStore,floating:floating)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
@@ -95,6 +97,7 @@ final class MainWindowController: NSWindowController {
         configureWindow()
         configureContent()
         configureToolbar()
+        historyController.onSearchReset = { [weak self] in self?.searchField.stringValue = "" }
         NotificationCenter.default.addObserver(self,selector:#selector(todoChanged),name:.todoStoreDidChange,object:nil)
         reload()
     }
@@ -112,12 +115,15 @@ final class MainWindowController: NSWindowController {
 
     func setStatus(_ status: String, for source: EventSource) {
         statuses[source] = status
+        updateSourceHints()
         sidebarTable.reloadData()
     }
 
     func setMergeBEnabled(_ enabled: Bool) {
-        mergeBButton.title = enabled ? "自动合B：已开启" : "自动合B：已关闭"
+        mergeBButton.title = enabled ? "自动合 B：已开启" : "自动合 B：已关闭"
         mergeBButton.state = enabled ? .on : .off
+        automationButton.state = enabled ? .on : .off
+        automationButton.setAccessibilityValue(enabled ? "自动合 B 已开启" : "自动合 B 已关闭")
         mergeBButton.toolTip = enabled
             ? "点击关闭自动合B；已开始的预检继续完成"
             : "点击开启自动合B；关闭期间的消息不会补跑"
@@ -142,6 +148,7 @@ final class MainWindowController: NSWindowController {
     }
     private func updateHistoryVisibility() {
         let needed=selectedScope == .todoHistory
+        searchField.placeholderString = needed ? "搜索任务、项目或执行结果" : "搜索原始消息"
         guard needed != showingHistory else{return}
         if needed {
             contentSplit.removeSplitViewItem(messageDetailItem);contentSplit.removeSplitViewItem(messageListItem)
@@ -157,6 +164,12 @@ final class MainWindowController: NSWindowController {
         window.minSize = NSSize(width: 960, height: 600)
         window.center()
         window.setFrameAutosaveName("ZhixiCenterMainWindow")
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovable = true
+        for type: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(type)?.isHidden = true
+        }
         window.titlebarSeparatorStyle = .none
         window.backgroundColor = WorkspaceStyle.surface
         window.isReleasedWhenClosed = false
@@ -168,10 +181,10 @@ final class MainWindowController: NSWindowController {
         splitController.splitView.dividerStyle = .thin
         splitController.splitView.autosaveName = "ZhixiCenterMainSplitView"
 
-        let sidebarItem = NSSplitViewItem(sidebarWithViewController: makeSidebarController())
-        sidebarItem.minimumThickness = 180
-        sidebarItem.maximumThickness = 220
-        sidebarItem.canCollapse = true
+        let sidebarItem = NSSplitViewItem(viewController: makeSidebarController())
+        sidebarItem.minimumThickness = 76
+        sidebarItem.maximumThickness = 76
+        sidebarItem.canCollapse = false
 
         let listItem = NSSplitViewItem(contentListWithViewController: makeMessageListController())
         listItem.minimumThickness = 280
@@ -185,15 +198,33 @@ final class MainWindowController: NSWindowController {
         splitController.addSplitViewItem(sidebarItem)
         splitController.addSplitViewItem(listItem)
         splitController.addSplitViewItem(detailItem)
-        window?.contentViewController = splitController
+        let root = NSViewController()
+        root.view = WorkspaceSurface(WorkspaceStyle.canvas)
+        root.addChild(splitController)
+        let header = makeWorkspaceHeader()
+        root.view.addSubview(header); root.view.addSubview(splitController.view)
+        header.translatesAutoresizingMaskIntoConstraints = false
+        splitController.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: root.view.topAnchor),
+            header.leadingAnchor.constraint(equalTo: root.view.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
+            header.heightAnchor.constraint(equalToConstant: 60),
+            splitController.view.topAnchor.constraint(equalTo: header.bottomAnchor),
+            splitController.view.leadingAnchor.constraint(equalTo: root.view.leadingAnchor),
+            splitController.view.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
+            splitController.view.bottomAnchor.constraint(equalTo: root.view.bottomAnchor)
+        ])
+        window?.contentViewController = root
+        sidebarTable.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     }
 
     private func makeSidebarController() -> NSViewController {
         let controller = NSViewController()
         let background = WorkspaceSurface(WorkspaceStyle.canvas)
-        let brand = NSTextField(labelWithString: "知悉中心")
-        brand.font = .systemFont(ofSize: 16, weight: .semibold)
-        let caption = NSTextField(labelWithString: "工作空间")
+        let brand = NSTextField(labelWithString: "知")
+        brand.font = .systemFont(ofSize: 26, weight: .bold)
+        let caption = NSTextField(labelWithString: "工作台")
         caption.font = .systemFont(ofSize: 11)
         caption.textColor = WorkspaceStyle.muted
         let identity = NSStackView(views: [brand, caption])
@@ -207,6 +238,7 @@ final class MainWindowController: NSWindowController {
         ])
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("SidebarColumn"))
+        column.width = 60; column.minWidth = 60; column.maxWidth = 60
         sidebarTable.addTableColumn(column)
         sidebarTable.headerView = nil
         sidebarTable.backgroundColor = .clear
@@ -223,10 +255,23 @@ final class MainWindowController: NSWindowController {
             scrollView.topAnchor.constraint(equalTo: identity.bottomAnchor, constant: 22),
             scrollView.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 8),
             scrollView.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -8),
-            scrollView.bottomAnchor.constraint(equalTo: background.bottomAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -100),
+        ])
+        WorkspaceStyle.button(automationButton, symbol: "bolt.horizontal.circle")
+        automationButton.retainsSelection = true
+        automationButton.setAccessibilityLabel("自动化设置")
+        automationButton.toolTip = "自动化设置 · 自动合 B"
+        automationButton.target = self; automationButton.action = #selector(showAutomation)
+        let automationLabel = NSTextField(labelWithString: "自动化")
+        automationLabel.font = .systemFont(ofSize: 10); automationLabel.textColor = WorkspaceStyle.muted
+        for child in [automationButton, automationLabel] { background.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
+        NSLayoutConstraint.activate([
+            automationButton.centerXAnchor.constraint(equalTo: background.centerXAnchor),
+            automationButton.bottomAnchor.constraint(equalTo: automationLabel.topAnchor, constant: -6),
+            automationLabel.centerXAnchor.constraint(equalTo: background.centerXAnchor),
+            automationLabel.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -22)
         ])
         controller.view = background
-        sidebarTable.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         return controller
     }
 
@@ -238,9 +283,15 @@ final class MainWindowController: NSWindowController {
         listCountLabel.font = .systemFont(ofSize: 12)
         listCountLabel.textColor = .secondaryLabelColor
 
-        let headerText = NSStackView(views: [listTitleLabel, listCountLabel])
-        headerText.orientation = .horizontal
-        headerText.alignment = .centerY
+        sourcePicker.addItems(withTitles: ["全部消息", "未读消息", "飞书", "A 面变化", "Codex"])
+        sourcePicker.target = self; sourcePicker.action = #selector(sourceChanged)
+        sourcePicker.setAccessibilityLabel("消息来源筛选")
+        WorkspaceStyle.button(readButton, symbol: "checkmark")
+        readButton.target = self; readButton.action = #selector(markAllRead)
+        let filterRow = NSStackView(views: [sourcePicker, NSView(), readButton]); filterRow.spacing = 8
+        let headerText = NSStackView(views: [filterRow, listCountLabel])
+        headerText.orientation = .vertical
+        headerText.alignment = .leading
         headerText.spacing = 8
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("MessageColumn"))
@@ -272,7 +323,8 @@ final class MainWindowController: NSWindowController {
         NSLayoutConstraint.activate([
             headerText.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
             headerText.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 22),
-            headerText.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -18),
+            headerText.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -18),
+            filterRow.widthAnchor.constraint(equalTo: headerText.widthAnchor),
             scrollView.topAnchor.constraint(equalTo: headerText.bottomAnchor, constant: 20),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
@@ -337,20 +389,77 @@ final class MainWindowController: NSWindowController {
     }
 
     private func configureToolbar() {
-        let toolbar = NSToolbar(identifier: "ZhixiCenterToolbar")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconOnly
-        toolbar.allowsUserCustomization = false
-        window?.toolbar = toolbar
-        window?.toolbarStyle = .unifiedCompact
-        searchField.placeholderString = "搜索消息"
+        window?.toolbar = nil
+        searchField.placeholderString = selectedScope == .todoHistory ? "搜索任务、项目或执行结果" : "搜索原始消息"
         searchField.delegate = self
+        searchField.isBordered = false; searchField.drawsBackground = false
+        searchField.focusRingType = .none; searchField.font = .systemFont(ofSize: 13)
+        searchField.setAccessibilityLabel("搜索任务或消息")
+    }
+
+    private func makeWorkspaceHeader() -> NSView {
+        let header = WorkspaceWindowHeader()
+        header.identifier = .init("workspace-header")
+        let windowControls = NSStackView()
+        windowControls.spacing = 8
+        let actions: [(NSWindow.ButtonType, Selector, String)] = [
+            (.closeButton, #selector(NSWindow.performClose(_:)), "关闭窗口"),
+            (.miniaturizeButton, #selector(NSWindow.performMiniaturize(_:)), "最小化窗口"),
+            (.zoomButton, #selector(NSWindow.performZoom(_:)), "缩放窗口")
+        ]
+        for (type, action, label) in actions {
+            guard let button = NSWindow.standardWindowButton(type, for: window!.styleMask) else { continue }
+            button.target = window; button.action = action
+            button.setAccessibilityLabel(label)
+            windowControls.addArrangedSubview(button)
+            button.widthAnchor.constraint(equalToConstant: 14).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 14).isActive = true
+        }
+        let caption = NSTextField(labelWithString: "工作台")
+        caption.font = .systemFont(ofSize: 13, weight: .semibold)
+        caption.textColor = WorkspaceStyle.muted
+        let shell = WorkspaceSurface(WorkspaceStyle.surface)
+        shell.layer?.cornerRadius = 18
+        shell.layer?.shadowColor = NSColor.black.cgColor
+        shell.layer?.shadowOpacity = 0.035
+        shell.layer?.shadowRadius = 3
+        shell.layer?.shadowOffset = NSSize(width: 0, height: -1)
+        shell.identifier = .init("workspace-search")
+        let icon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)!)
+        icon.contentTintColor = WorkspaceStyle.muted
+        shell.addSubview(icon); shell.addSubview(searchField)
+        let refresh = WorkspaceButton(title: "刷新", target: self, action: #selector(refreshNow(_:)))
+        refresh.setButtonType(.momentaryPushIn)
+        WorkspaceStyle.button(refresh, symbol: "arrow.clockwise")
+        refresh.setAccessibilityLabel("立即刷新"); refresh.toolTip = "立即刷新一次消息与任务"
+        for view in [windowControls, caption, shell, refresh] { header.addSubview(view) }
+        for view in [windowControls, caption, shell, icon, searchField, refresh] { view.translatesAutoresizingMaskIntoConstraints = false }
+        NSLayoutConstraint.activate([
+            windowControls.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 20),
+            windowControls.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            caption.leadingAnchor.constraint(equalTo: windowControls.trailingAnchor, constant: 20),
+            caption.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            shell.leadingAnchor.constraint(greaterThanOrEqualTo: caption.trailingAnchor, constant: 24),
+            shell.trailingAnchor.constraint(equalTo: refresh.leadingAnchor, constant: -12),
+            shell.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            shell.widthAnchor.constraint(equalToConstant: 290), shell.heightAnchor.constraint(equalToConstant: 36),
+            refresh.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -20),
+            refresh.centerYAnchor.constraint(equalTo: header.centerYAnchor), refresh.heightAnchor.constraint(equalToConstant: 36),
+            icon.leadingAnchor.constraint(equalTo: shell.leadingAnchor, constant: 13),
+            icon.centerYAnchor.constraint(equalTo: shell.centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 14), icon.heightAnchor.constraint(equalToConstant: 14),
+            searchField.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 9),
+            searchField.trailingAnchor.constraint(equalTo: shell.trailingAnchor, constant: -14),
+            searchField.centerYAnchor.constraint(equalTo: shell.centerYAnchor)
+        ])
+        return header
     }
 
     private func makeScrollView(for tableView: NSTableView) -> NSScrollView {
-        let scrollView = NSScrollView()
+        let scrollView = WorkspaceScrollView()
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
+        scrollView.scrollerStyle = .overlay
         scrollView.drawsBackground = false
         scrollView.documentView = tableView
         return scrollView
@@ -363,6 +472,7 @@ final class MainWindowController: NSWindowController {
             sourceCounts = try Dictionary(uniqueKeysWithValues: EventSource.allCases.map {
                 ($0, try store.eventCount(source: $0))
             })
+            sourceUnreadCounts = try Dictionary(uniqueKeysWithValues: EventSource.allCases.map { ($0, try store.eventCount(source: $0, unreadOnly: true)) })
             sidebarTable.reloadData()
         } catch {}
     }
@@ -404,8 +514,22 @@ final class MainWindowController: NSWindowController {
             totalCount = 0
         }
 
+        switch selectedScope {
+        case .all: sourcePicker.selectItem(at: 0)
+        case .unread: sourcePicker.selectItem(at: 1)
+        case .source(.feishu): sourcePicker.selectItem(at: 2)
+        case .source(.gotYourFiles): sourcePicker.selectItem(at: 3)
+        case .source(.codex): sourcePicker.selectItem(at: 4)
+        case .todoHistory: break
+        }
+        updateSourceHints()
+        let scopedUnread: Int
+        if case let .source(source) = selectedScope { scopedUnread = sourceUnreadCounts[source] ?? 0; readButton.toolTip = "将" + sourceTitle(source) + "的全部消息标为已读" }
+        else { scopedUnread = unreadCount; readButton.toolTip = "将所有来源的消息标为已读" }
+        readButton.isEnabled = scopedUnread > 0
+        readButton.setAccessibilityLabel(readButton.toolTip!)
         listTitleLabel.stringValue = scopeTitle(selectedScope)
-        listCountLabel.stringValue = "\(totalCount) 条消息"
+        listCountLabel.stringValue = "\(totalCount) 条消息 · \(scopedUnread) 条未读"
         emptyListLabel.stringValue = searchField.stringValue.isEmpty ? "暂无消息" : "没有匹配的消息"
         emptyListLabel.isHidden = !events.isEmpty
         loadMoreButton.isHidden = events.count >= totalCount
@@ -439,7 +563,7 @@ final class MainWindowController: NSWindowController {
 
     private func count(for scope: MessageScope) -> Int {
         switch scope {
-        case .todoHistory: return todoStore.items.count
+        case .todoHistory: return todoStore.items.filter { !$0.deleted && !$0.completed }.count
         case .all: return allCount
         case .unread: return unreadCount
         case let .source(source): return sourceCounts[source] ?? 0
@@ -476,16 +600,72 @@ final class MainWindowController: NSWindowController {
         reloadMessages(preserving: selectedEventID)
     }
 
-    @objc private func refreshNow() {
+    private func updateSourceHints() {
+        guard sourcePicker.itemArray.count == 5 else { return }
+        for (index, source) in [(2, EventSource.feishu), (3, .gotYourFiles), (4, .codex)] {
+            sourcePicker.itemArray[index].toolTip = sourceTitle(source) + " · " + (statuses[source] ?? "")
+        }
+        sourcePicker.toolTip = sourcePicker.selectedItem?.toolTip
+    }
+
+    private func updateMessageReadSummary() {
+        let unread: Int
+        if case let .source(source) = selectedScope { unread = sourceUnreadCounts[source] ?? 0 }
+        else { unread = unreadCount }
+        listCountLabel.stringValue = "\(totalCount) 条消息 · \(unread) 条未读"
+        readButton.isEnabled = unread > 0
+    }
+
+    @objc private func sourceChanged() {
+        switch sourcePicker.indexOfSelectedItem {
+        case 1: selectedScope = .unread
+        case 2: selectedScope = .source(.feishu)
+        case 3: selectedScope = .source(.gotYourFiles)
+        case 4: selectedScope = .source(.codex)
+        default: selectedScope = .all
+        }
+        loadedLimit = pageSize; selectedEventID = nil
+        reloadMessages()
+    }
+
+    @objc private func showAutomation() {
+        if automationPopover.isShown { automationPopover.performClose(nil); return }
+        let controller = NSViewController()
+        let heading = NSTextField(labelWithString: "自动化")
+        heading.font = .systemFont(ofSize: 18, weight: .semibold)
+        let hint = NSTextField(wrappingLabelWithString: "控制后续合 B 任务的自动预检。关闭后，已开始的预检仍会继续。")
+        hint.font = .systemFont(ofSize: 12); hint.textColor = WorkspaceStyle.muted
+        WorkspaceStyle.button(mergeBButton, symbol: "bolt.horizontal.circle")
+        mergeBButton.retainsSelection = true
+        mergeBButton.target = self; mergeBButton.action = #selector(toggleMergeB)
+        let stack = NSStackView(views: [heading, hint, mergeBButton])
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 16
+        let panel = WorkspaceSurface(WorkspaceStyle.surface)
+        panel.addSubview(stack); stack.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 22), stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -22),
+            stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 22), stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -22),
+            panel.widthAnchor.constraint(equalToConstant: 300)
+        ])
+        controller.view = panel
+        automationPopover.behavior = .transient; automationPopover.contentViewController = controller
+        automationPopover.show(relativeTo: automationButton.bounds, of: automationButton, preferredEdge: .maxX)
+    }
+
+    @objc private func refreshNow(_ sender: NSButton) {
+        sender.state = .off
         onRefresh?()
         reload()
     }
 
     @objc private func markAllRead() {
         guard selectedScope != .todoHistory else{return}
-        try? store.markAllRead()
-        reload()
-        onReadStateChanged?()
+        do {
+            if case let .source(source) = selectedScope { try store.markAllRead(source: source) }
+            else { try store.markAllRead() }
+            reload()
+            onReadStateChanged?()
+        } catch { NSAlert(error: error).beginSheetModal(for: window!) }
     }
 
     @objc private func openSelectedEvent() {
@@ -501,7 +681,7 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         guard tableView === sidebarTable else { return 88 }
-        return row < 3 ? 36 : row == 3 ? 76 : 52
+        return 68
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -533,10 +713,7 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
             try store.markRead(id: event.id, at: readAt)
             events = EventListUpdater.markRead(id: event.id, at: readAt, in: events)
             refreshCounts()
-            if selectedScope == .unread {
-                totalCount = unreadCount
-                listCountLabel.stringValue = "\(totalCount) 条消息"
-            }
+            updateMessageReadSummary()
             messageTable.reloadData(
                 forRowIndexes: IndexSet(integer: tableView.selectedRow),
                 columnIndexes: IndexSet(integer: 0)
@@ -549,56 +726,30 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
     private func sidebarCell(row: Int) -> NSView {
         let item = sidebarItems[row]
         let cell = NSTableCellView()
-        let imageView = NSImageView(image: NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.title) ?? NSImage())
-        let titleLabel = NSTextField(labelWithString: item.title)
-        let countLabel = NSTextField(labelWithString: "\(count(for: item.scope))")
-        let subtitleLabel = NSTextField(labelWithString: "")
-
-        imageView.contentTintColor = WorkspaceStyle.muted
-        titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
-        countLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        countLabel.textColor = WorkspaceStyle.muted
-        countLabel.alignment = .right
-        subtitleLabel.font = .systemFont(ofSize: 11)
-        subtitleLabel.textColor = .secondaryLabelColor
-
-        if case let .source(source) = item.scope {
-            subtitleLabel.stringValue = statuses[source] ?? "未知"
-        }
-
-        [imageView, titleLabel, countLabel, subtitleLabel].forEach {
-            cell.addSubview($0)
-            $0.translatesAutoresizingMaskIntoConstraints = false
-        }
+        cell.toolTip = item.title
+        if case let .source(source) = item.scope { cell.toolTip = item.title + " · " + (statuses[source] ?? "") }
+        let icon = CenteredNavigationIcon(image: NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.title) ?? NSImage())
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.contentTintColor = .labelColor
+        icon.symbolConfiguration = .init(pointSize: 18, weight: .medium)
+        icon.identifier = .init("navigation-icon")
+        let amount = count(for: item.scope)
+        let badge = WorkspaceSurface(WorkspaceStyle.accent)
+        badge.layer?.cornerRadius = 3
+        badge.isHidden = item.scope == .todoHistory || unreadCount == 0
+        cell.setAccessibilityLabel(item.title + "，" + String(amount))
+        for child in [icon, badge] { cell.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            imageView.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 10),
-            imageView.centerYAnchor.constraint(equalTo: cell.centerYAnchor, constant: row < 3 ? 0 : row == 3 ? 8 : -7),
-            imageView.widthAnchor.constraint(equalToConstant: 18),
-            imageView.heightAnchor.constraint(equalToConstant: 18),
-            titleLabel.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 8),
-            titleLabel.centerYAnchor.constraint(equalTo: imageView.centerYAnchor),
-            countLabel.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -10),
-            countLabel.centerYAnchor.constraint(equalTo: imageView.centerYAnchor),
-            countLabel.leadingAnchor.constraint(greaterThanOrEqualTo: titleLabel.trailingAnchor, constant: 8),
-            subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
-            subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -10),
+            icon.centerXAnchor.constraint(equalTo: cell.centerXAnchor), icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 22), icon.heightAnchor.constraint(equalToConstant: 22),
+            badge.centerXAnchor.constraint(equalTo: cell.centerXAnchor, constant: 15), badge.centerYAnchor.constraint(equalTo: cell.centerYAnchor, constant: -13),
+            badge.widthAnchor.constraint(equalToConstant: 6), badge.heightAnchor.constraint(equalToConstant: 6)
         ])
-        if row == 3 {
-            let section = NSTextField(labelWithString: "消息来源")
-            section.font = .systemFont(ofSize: 10, weight: .semibold); section.textColor = WorkspaceStyle.muted
-            cell.addSubview(section); section.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                section.topAnchor.constraint(equalTo: cell.topAnchor, constant: 18),
-                section.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 10)
-            ])
-        }
-        subtitleLabel.isHidden = row < 3
         return cell
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        WorkspaceRowView()
+        tableView === sidebarTable ? WorkspaceNavigationRow() : WorkspaceRowView()
     }
 
     private func messageCell(event: AppEvent) -> NSView {
@@ -644,7 +795,7 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
     }
 }
 
-extension MainWindowController: NSSearchFieldDelegate {
+extension MainWindowController: NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
         loadedLimit = pageSize
         selectedEventID = nil
@@ -652,54 +803,36 @@ extension MainWindowController: NSSearchFieldDelegate {
     }
 }
 
-extension MainWindowController: NSToolbarDelegate {
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .refreshMessages, .markAllRead, .automaticMergeB, .flexibleSpace, .messageSearch]
-    }
-
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .refreshMessages, .markAllRead, .automaticMergeB, .flexibleSpace, .messageSearch]
-    }
-
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        switch itemIdentifier {
-        case .automaticMergeB:
-            let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-            item.label = "自动合B"
-            WorkspaceStyle.button(mergeBButton, symbol: "bolt.horizontal.circle")
-            mergeBButton.target = self
-            mergeBButton.action = #selector(toggleMergeB)
-            item.view = mergeBButton
-            item.visibilityPriority = .high
-            return item
-        case .refreshMessages:
-            let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-            item.label = "立即刷新"
-            item.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: item.label)
-            item.target = self
-            item.action = #selector(refreshNow)
-            return item
-        case .markAllRead:
-            let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-            item.label = "全部标为已读"
-            item.image = NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: item.label)
-            item.target = self
-            item.action = #selector(markAllRead)
-            return item
-        case .messageSearch:
-            let item = NSSearchToolbarItem(itemIdentifier: itemIdentifier)
-            item.label = "搜索"
-            item.searchField = searchField
-            return item
-        default:
-            return nil
-        }
-    }
+private final class WorkspaceWindowHeader: NSView {
+    override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { layer?.backgroundColor = WorkspaceStyle.canvas.cgColor }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
 }
 
-private extension NSToolbarItem.Identifier {
-    static let automaticMergeB = NSToolbarItem.Identifier("AutomaticMergeB")
-    static let refreshMessages = NSToolbarItem.Identifier("RefreshMessages")
-    static let markAllRead = NSToolbarItem.Identifier("MarkAllRead")
-    static let messageSearch = NSToolbarItem.Identifier("MessageSearch")
+private final class CenteredNavigationIcon: NSImageView {
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
+}
+
+private final class WorkspaceNavigationRow: NSTableRowView {
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+    override var isSelected: Bool { didSet { updateIcon(); needsDisplay = true } }
+    override func didAddSubview(_ subview: NSView) { super.didAddSubview(subview); updateIcon() }
+    override func drawBackground(in dirtyRect: NSRect) { drawPill() }
+    override func drawSelection(in dirtyRect: NSRect) { drawPill() }
+    private func drawPill() {
+        let shape = NSBezierPath(roundedRect: NSRect(x: bounds.midX - 24, y: bounds.midY - 24, width: 48, height: 48), xRadius: 24, yRadius: 24)
+        (isSelected ? WorkspaceStyle.selection : WorkspaceStyle.surface.withAlphaComponent(0.7)).setFill(); shape.fill()
+        if isSelected { WorkspaceStyle.accent.withAlphaComponent(0.2).setStroke(); shape.lineWidth = 1; shape.stroke() }
+    }
+    private func updateIcon() {
+        func tint(_ view: NSView) {
+            if let icon = view as? NSImageView { icon.contentTintColor = isSelected ? WorkspaceStyle.accent : .labelColor }
+            view.subviews.forEach(tint)
+        }
+        subviews.forEach(tint)
+    }
 }

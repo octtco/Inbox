@@ -81,6 +81,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             dispatcher.onStatus = { [weak mainWindowController] status in
                 mainWindowController?.setStatus(status, for: .feishu)
             }
+            todoController.onExecutionDeferred = { [weak coordinator] job, reason in
+                let title=ExecutionPrivacy.redacted(job.title,sources:job.sources)
+                let thread=todoStore.items.first {$0.id==job.taskID}?.execution?.threadURL
+                coordinator?.receive([AppEvent(source:.codex,sourceEventID:"todo-waiting:"+job.operationID,category:"任务等待",title:title,body:reason,url:thread,createdAt:Date())],source:.codex)
+            }
             todoController.onExecutionResult = { [weak coordinator] job, result in
                 let body: String
                 switch result {

@@ -41,6 +41,22 @@ final class EventStoreTests: XCTestCase {
         XCTAssertNotNil(try store.fetchRecent(limit: 1).first?.readAt)
     }
 
+    func testSourceReadDoesNotTouchOtherSourcesOrExistingReadDates() throws {
+        let store = try EventStore(path: ":memory:")
+        let original = Date(timeIntervalSince1970: 50)
+        for index in 0..<125 {
+            try store.insert(makeEvent(id: "feishu-\(index)", source: .feishu, title: "飞书", body: "消息", time: Double(index + 100)))
+        }
+        try store.insert(makeEvent(id: "read", source: .feishu, title: "旧消息", body: "消息", time: 10, readAt: original))
+        try store.insert(makeEvent(id: "codex", source: .codex, title: "Codex", body: "消息", time: 20))
+        try store.insert(makeEvent(id: "files", source: .gotYourFiles, title: "A 面", body: "消息", time: 30))
+        try store.markAllRead(source: .feishu)
+        XCTAssertEqual(try store.eventCount(source: .feishu, unreadOnly: true), 0)
+        XCTAssertEqual(try store.eventCount(source: .codex, unreadOnly: true), 1)
+        XCTAssertEqual(try store.eventCount(source: .gotYourFiles, unreadOnly: true), 1)
+        XCTAssertEqual(try store.fetchEvents(source: .feishu, limit: 200).first { $0.id == "read" }?.readAt, original)
+    }
+
     func testSourceInitializationStateIsPersisted() throws {
         let store = try EventStore(path: ":memory:")
 
