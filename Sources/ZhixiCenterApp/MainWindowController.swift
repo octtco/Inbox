@@ -339,10 +339,10 @@ final class MainWindowController: NSWindowController {
 
     private func makeMessageListController() -> NSViewController {
         let controller = NSViewController()
-        let container = WorkspaceSurface(WorkspaceStyle.surface)
+        let container = WorkspaceSurface(WorkspaceStyle.canvas)
 
         listTitleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
-        listCountLabel.font = .systemFont(ofSize: 12)
+        listCountLabel.font = .systemFont(ofSize: 12, weight: .semibold)
         listCountLabel.textColor = .secondaryLabelColor
 
         sourcePicker.addItems(withTitles: ["全部消息", "未读消息", "飞书", "A 面变化", "Codex"])
@@ -362,7 +362,7 @@ final class MainWindowController: NSWindowController {
         messageTable.rowHeight = 88
         messageTable.backgroundColor = .clear
         messageTable.focusRingType = .none
-        messageTable.intercellSpacing = NSSize(width: 0, height: 1)
+        messageTable.intercellSpacing = .zero
         messageTable.selectionHighlightStyle = .regular
         messageTable.dataSource = self
         messageTable.delegate = self
@@ -388,8 +388,8 @@ final class MainWindowController: NSWindowController {
             headerText.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -18),
             filterRow.widthAnchor.constraint(equalTo: headerText.widthAnchor),
             scrollView.topAnchor.constraint(equalTo: headerText.bottomAnchor, constant: 20),
-            scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
+            scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -4),
             scrollView.bottomAnchor.constraint(equalTo: loadMoreButton.topAnchor, constant: -6),
             emptyListLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             emptyListLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
@@ -410,7 +410,7 @@ final class MainWindowController: NSWindowController {
 
         detailSourceLabel.font = .systemFont(ofSize: 11, weight: .medium)
         detailSourceLabel.textColor = WorkspaceStyle.muted
-        detailTitleLabel.font = .systemFont(ofSize: 28, weight: .semibold)
+        detailTitleLabel.font = .systemFont(ofSize: 30, weight: .heavy)
         detailTitleLabel.maximumNumberOfLines = 0
         detailTitleLabel.cell?.wraps = true; detailTitleLabel.cell?.isScrollable = false
         detailTitleLabel.isSelectable = true
@@ -481,12 +481,7 @@ final class MainWindowController: NSWindowController {
         let caption = NSTextField(labelWithString: "工作台")
         caption.font = .systemFont(ofSize: 13, weight: .semibold)
         caption.textColor = WorkspaceStyle.muted
-        let shell = WorkspaceSurface(WorkspaceStyle.surface)
-        shell.layer?.cornerRadius = 18
-        shell.layer?.shadowColor = NSColor.black.cgColor
-        shell.layer?.shadowOpacity = 0.035
-        shell.layer?.shadowRadius = 3
-        shell.layer?.shadowOffset = NSSize(width: 0, height: -1)
+        let shell = MangaPanelSurface()
         shell.identifier = .init("workspace-search")
         let icon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)!)
         icon.contentTintColor = WorkspaceStyle.muted
@@ -824,7 +819,8 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        tableView === sidebarTable ? WorkspaceNavigationRow() : WorkspaceRowView()
+        if tableView === sidebarTable { return WorkspaceNavigationRow() }
+        return WorkspaceMessagePanel(row: row, count: events.count, unread: events[row].readAt == nil)
     }
 
     private func messageCell(event: AppEvent) -> NSView {
@@ -861,7 +857,7 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
             preview.trailingAnchor.constraint(equalTo: title.trailingAnchor),
             preview.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 5),
             source.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-            source.topAnchor.constraint(equalTo: cell.topAnchor, constant: 12),
+            source.topAnchor.constraint(equalTo: cell.topAnchor, constant: 16),
             time.trailingAnchor.constraint(equalTo: title.trailingAnchor),
             time.centerYAnchor.constraint(equalTo: source.centerYAnchor),
             source.trailingAnchor.constraint(lessThanOrEqualTo: time.leadingAnchor, constant: -8)
@@ -958,20 +954,9 @@ private final class WorkspaceNavigationRow: NSTableRowView {
     override func drawBackground(in dirtyRect: NSRect) { drawTile() }
     override func drawSelection(in dirtyRect: NSRect) {}
     private func drawTile() {
-        let tile = NSRect(x: bounds.midX - 24, y: bounds.midY - 24, width: 48, height: 48)
-        let shape = NSBezierPath()
-        shape.move(to: CGPoint(x: tile.minX + 5, y: tile.minY))
-        shape.line(to: CGPoint(x: tile.maxX, y: tile.minY + 4))
-        shape.line(to: CGPoint(x: tile.maxX - 4, y: tile.maxY))
-        shape.line(to: CGPoint(x: tile.minX, y: tile.maxY - 4))
-        shape.close()
-        (isSelected ? WorkspaceStyle.selection : WorkspaceStyle.surface).setFill()
-        shape.fill()
-        if isSelected {
-            WorkspaceMangaStyle.ink.setStroke()
-            shape.lineWidth = 1.7
-            shape.stroke()
-        }
+        let tile = NSRect(x: bounds.midX - 24, y: bounds.midY - 23, width: 48, height: 46)
+        MangaPanel.draw(in: self, rect: tile, fill: isSelected ? WorkspaceStyle.selection : WorkspaceStyle.surface,
+                        emphasized: isSelected, lineWidth: 1.2)
     }
     private func updateIcon() {
         func tint(_ view: NSView) {
@@ -979,5 +964,28 @@ private final class WorkspaceNavigationRow: NSTableRowView {
             view.subviews.forEach(tint)
         }
         subviews.forEach(tint)
+    }
+}
+
+
+private final class WorkspaceMessagePanel: NSTableRowView {
+    private let edges: MangaPanelEdges
+    private let unread: Bool
+
+    init(row: Int, count: Int, unread: Bool) {
+        func cut(after index: Int) -> CGFloat { index.isMultiple(of: 2) ? 4 : -4 }
+        edges = .init(top: row > 0 ? cut(after: row - 1) : 0,
+                      bottom: row + 1 < count ? cut(after: row) : 0)
+        self.unread = unread
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+    override func drawSelection(in dirtyRect: NSRect) {}
+    override func drawBackground(in dirtyRect: NSRect) {
+        MangaPanel.draw(in: self, rect: bounds.insetBy(dx: 6, dy: 7), edges: edges,
+                        fill: isSelected ? WorkspaceStyle.selection : WorkspaceStyle.surface,
+                        texture: unread ? .screen : .plain, emphasized: isSelected, lineWidth: 1.4)
     }
 }
