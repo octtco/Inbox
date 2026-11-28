@@ -161,11 +161,11 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         split.splitView = mangaSplit
         let leftItem = NSSplitViewItem(viewController: list)
         leftItem.minimumThickness = 320
-        leftItem.holdingPriority = .defaultLow
+        leftItem.holdingPriority = NSLayoutConstraint.Priority(250)
         let rightItem = NSSplitViewItem(viewController: right)
         rightItem.minimumThickness = 320
         rightItem.maximumThickness = NSSplitViewItem.unspecifiedDimension
-        rightItem.holdingPriority = .defaultHigh
+        rightItem.holdingPriority = NSLayoutConstraint.Priority(260)
         split.addSplitViewItem(leftItem); split.addSplitViewItem(rightItem); addChild(split)
         for child in [header, split.view] {
             view.addSubview(child)
