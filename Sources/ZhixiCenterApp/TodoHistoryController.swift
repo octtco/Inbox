@@ -58,17 +58,18 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         dateMode.addItems(withTitles: ["安排日期", "截止日期", "记录日期"])
         dateMode.target = self; dateMode.action = #selector(dateModeChanged)
         dateMode.setAccessibilityLabel("日期筛选方式")
-        count.textColor = WorkspaceStyle.muted; count.font = .systemFont(ofSize: 12)
-        let dateRow = NSStackView(views: [dateMode, dates, NSView(), count])
-        dateRow.spacing = 8
-        dateRow.alignment = .centerY
-        let filters = NSStackView(views: [status, dateRow])
-        dateRow.widthAnchor.constraint(equalTo: filters.widthAnchor).isActive = true
+        count.textColor = TankobonPalette.inkSoft; count.font = TankobonPalette.serifFont(size: 11.5, bold: false)
+        dateMode.isHidden = true; dates.isHidden = true
+        let filters = NSStackView(views: [status, NSView(), count])
         filters.identifier = .init("task-filters")
-        filters.orientation = .vertical; filters.alignment = .leading; filters.spacing = 8
+        filters.orientation = .horizontal; filters.alignment = .centerY; filters.spacing = 8
         let list = NSViewController(); list.view = WorkspaceSurface(WorkspaceStyle.canvas)
         let scroll = WorkspaceScrollView(); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.scrollerStyle = .overlay
         scroll.drawsBackground = false
+        boardLayout.isWideItem = { [weak self] idx in
+            guard let self, self.items.indices.contains(idx) else { return false }
+            return self.items[idx].execution?.status == .running
+        }
         collection.collectionViewLayout = boardLayout
         collection.backgroundColors = [.clear]; collection.isSelectable = true
         collection.allowsMultipleSelection = false
@@ -80,10 +81,10 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         emptyLabel.alignment = .center
         for child in [filters, scroll, emptyLabel] { list.view.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            filters.topAnchor.constraint(equalTo: list.view.topAnchor, constant: 8),
-            filters.leadingAnchor.constraint(equalTo: list.view.leadingAnchor, constant: 20),
-            filters.trailingAnchor.constraint(equalTo: list.view.trailingAnchor, constant: -12),
-            scroll.topAnchor.constraint(equalTo: filters.bottomAnchor, constant: 16),
+            filters.topAnchor.constraint(equalTo: list.view.topAnchor, constant: 10),
+            filters.leadingAnchor.constraint(equalTo: list.view.leadingAnchor, constant: 18),
+            filters.trailingAnchor.constraint(equalTo: list.view.trailingAnchor, constant: -18),
+            scroll.topAnchor.constraint(equalTo: filters.bottomAnchor, constant: 8),
             scroll.leadingAnchor.constraint(equalTo: list.view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: list.view.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: list.view.bottomAnchor),
@@ -91,21 +92,35 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
             emptyLabel.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
             emptyLabel.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -48)
         ])
-        let right = NSViewController(); right.view = NSView()
+        let right = NSViewController(); right.view = WorkspaceSurface(TankobonPalette.surface)
+        let detailDivider = MangaInkRule()
+        let detailHeaderBox = MangaDetailHeaderBox()
         detailTitle.identifier = .init("todo-detail-title")
-        detailTitle.font = .systemFont(ofSize: 24, weight: .semibold)
+        detailTitle.font = TankobonPalette.serifFont(size: 20, bold: true)
+        detailTitle.textColor = TankobonPalette.ink
         detailTitle.isSelectable = true; detailTitle.maximumNumberOfLines = 0
         detailTitle.lineBreakMode = .byWordWrapping
         detailTitle.cell?.wraps = true; detailTitle.cell?.isScrollable = false
         detailTitle.setContentCompressionResistancePriority(.required, for: .vertical)
-        detailStatus.font = .systemFont(ofSize: 11, weight: .medium); detailStatus.textColor = WorkspaceStyle.muted
+        detailStatus.font = TankobonPalette.serifFont(size: 11, bold: true)
+        detailStatus.textColor = TankobonPalette.inkSoft
         detailScroll.identifier = .init("todo-detail-scroll")
-        sections.orientation = .vertical; sections.alignment = .leading; sections.spacing = 8
+        sections.orientation = .vertical; sections.alignment = .leading; sections.spacing = 12
         readingPage.wantsLayer = true
         executionSummary.identifier = .init("todo-execution-summary")
         executionSummary.onOpenThread = { [weak self] in self?.openCodexSelected() }
         detailTags.identifier = .init("todo-detail-tags")
-        readingPage.add(detailStatus); readingPage.add(detailTitle); readingPage.add(detailTags); readingPage.add(executionSummary)
+        let headerStack = NSStackView(views: [detailStatus, detailTitle, detailTags])
+        headerStack.orientation = .vertical; headerStack.alignment = .leading; headerStack.spacing = 8
+        detailHeaderBox.addSubview(headerStack); headerStack.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            headerStack.topAnchor.constraint(equalTo: detailHeaderBox.topAnchor, constant: 13),
+            headerStack.leadingAnchor.constraint(equalTo: detailHeaderBox.leadingAnchor, constant: 18),
+            headerStack.trailingAnchor.constraint(equalTo: detailHeaderBox.trailingAnchor, constant: -14),
+            headerStack.bottomAnchor.constraint(equalTo: detailHeaderBox.bottomAnchor, constant: -13),
+        ])
+        readingPage.add(detailHeaderBox)
+        executionSummary.isHidden = true
         controls.orientation = .horizontal; controls.spacing = 8
         moreButton.target = self; moreButton.action = #selector(showMore)
         WorkspaceStyle.button(moreButton, symbol: "ellipsis")
@@ -125,19 +140,25 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
             controls.trailingAnchor.constraint(lessThanOrEqualTo: actionRow.trailingAnchor)
         ])
         openProgressButton.target = self; openProgressButton.action = #selector(openFullProgress)
-        WorkspaceStyle.button(openProgressButton, symbol: "list.bullet.rectangle")
-        progressEntry.orientation = .horizontal
-        progressEntry.addArrangedSubview(openProgressButton); progressEntry.addArrangedSubview(NSView())
-        readingPage.add(actionRow); readingPage.add(progressEntry); readingPage.add(sections)
-        right.view.addSubview(readingPage); readingPage.translatesAutoresizingMaskIntoConstraints = false
+        openProgressButton.title = "查看完整进度 ↗"
+        WorkspaceStyle.button(openProgressButton)
+        progressEntry.isHidden = true
+        readingPage.add(actionRow); readingPage.add(sections)
+        right.view.addSubview(detailDivider); right.view.addSubview(readingPage)
+        detailDivider.translatesAutoresizingMaskIntoConstraints = false
+        readingPage.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
+            detailDivider.topAnchor.constraint(equalTo: right.view.topAnchor),
+            detailDivider.leadingAnchor.constraint(equalTo: right.view.leadingAnchor),
+            detailDivider.bottomAnchor.constraint(equalTo: right.view.bottomAnchor),
+            detailDivider.widthAnchor.constraint(equalToConstant: 2),
             readingPage.topAnchor.constraint(equalTo: right.view.topAnchor),
-            readingPage.leadingAnchor.constraint(equalTo: right.view.leadingAnchor),
+            readingPage.leadingAnchor.constraint(equalTo: detailDivider.trailingAnchor),
             readingPage.trailingAnchor.constraint(equalTo: right.view.trailingAnchor),
             readingPage.bottomAnchor.constraint(equalTo: right.view.bottomAnchor)
         ])
         let split = NSSplitViewController(); split.splitView.isVertical = true; split.splitView.dividerStyle = .thin
-        let leftItem = NSSplitViewItem(viewController: list); leftItem.minimumThickness = 450
+        let leftItem = NSSplitViewItem(viewController: list); leftItem.minimumThickness = 460
         let rightItem = NSSplitViewItem(viewController: right); rightItem.minimumThickness = 370; rightItem.maximumThickness = 460
         split.addSplitViewItem(leftItem); split.addSplitViewItem(rightItem); addChild(split)
         for child in [header, split.view] {
@@ -145,8 +166,8 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
             child.translatesAutoresizingMaskIntoConstraints = false
         }
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: view.topAnchor), header.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            header.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24), header.heightAnchor.constraint(equalToConstant: 132),
+            header.topAnchor.constraint(equalTo: view.topAnchor), header.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: view.trailingAnchor), header.heightAnchor.constraint(equalToConstant: 96),
             split.view.topAnchor.constraint(equalTo: header.bottomAnchor), split.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             split.view.trailingAnchor.constraint(equalTo: view.trailingAnchor), split.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
@@ -155,54 +176,71 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
     }
 
     private func makeHeader() -> NSView {
-        let root = NSView()
-        let schedule = MangaPanelSurface()
-        let masthead = MangaPanelSurface(texture: .screen)
+        let root = WorkspaceSurface(TankobonPalette.paper)
+        let masthead = WorkspaceSurface(TankobonPalette.surface)
+        let mastheadRule = MangaInkRule()
+        let schedule = WorkspaceSurface(TankobonPalette.paper)
+        let scheduleRule = MangaInkRule()
+
         let label = NSTextField(labelWithString: "跟进日程")
-        label.font = .systemFont(ofSize: 12, weight: .medium); label.textColor = WorkspaceStyle.muted
-        weekLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular); weekLabel.textColor = WorkspaceStyle.muted
+        label.font = TankobonPalette.serifFont(size: 11.5, bold: true); label.textColor = TankobonPalette.inkSoft
+        weekLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular); weekLabel.textColor = TankobonPalette.inkSoft
         week.allowsEmptySelection = true; week.selectedSegment = -1
         week.target = self; week.action = #selector(selectSchedule(_:))
         week.setAccessibilityLabel("跟进日程筛选")
-        week.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        week.heightAnchor.constraint(equalToConstant: 26).isActive = true
         let previous = WorkspaceButton(title: "", target: self, action: #selector(previousWeek))
         let next = WorkspaceButton(title: "", target: self, action: #selector(nextWeek))
         for (button, symbol, name) in [(previous, "chevron.left", "上一周"), (next, "chevron.right", "下一周")] {
             WorkspaceStyle.button(button, symbol: symbol); button.quiet = true; button.setAccessibilityLabel(name)
-            button.widthAnchor.constraint(equalToConstant: 36).isActive = true
+            button.widthAnchor.constraint(equalToConstant: 26).isActive = true
         }
         week.setContentHuggingPriority(.init(1), for: .horizontal)
-        let all = WorkspaceButton(title: "全部", target: self, action: #selector(clearSchedule))
+        let all = WorkspaceButton(title: "全部", target: self, action: #selector(clearSchedule(_:)))
         WorkspaceStyle.button(all); all.setAccessibilityLabel("清除日程筛选")
-        all.widthAnchor.constraint(equalToConstant: 56).isActive = true
-        let row = NSStackView(views: [label, weekLabel, previous, week, next, all]); row.spacing = 8; row.distribution = .fill
+        all.widthAnchor.constraint(equalToConstant: 52).isActive = true
+        let row = NSStackView(views: [label, weekLabel, previous, week, next, all]); row.spacing = 6; row.distribution = .fill
         schedule.addSubview(row); row.translatesAutoresizingMaskIntoConstraints = false
+
         let title = NSTextField(labelWithString: "我的任务")
-        title.font = .systemFont(ofSize: 34, weight: .black)
-        let create = WorkspaceButton(title: "新建任务", target: self, action: #selector(createTask))
+        title.font = TankobonPalette.serifFont(size: 24, bold: true)
+        title.textColor = TankobonPalette.ink
+        let create = WorkspaceButton(title: "新建任务", target: self, action: #selector(createTask(_:)))
         WorkspaceStyle.button(create, primary: true, symbol: "plus")
         let floatingButton = WorkspaceButton(title: "", target: self, action: #selector(toggleFloating))
         WorkspaceStyle.button(floatingButton, symbol: "rectangle.on.rectangle")
         floatingButton.setAccessibilityLabel("悬浮待办"); floatingButton.toolTip = "显示或隐藏悬浮待办"
-        statistics.orientation = .horizontal; statistics.distribution = .fillEqually; statistics.spacing = 12
-        let hero = NSStackView(views: [title, NSView(), statistics, floatingButton, create]); hero.spacing = 14
-        for child in [masthead, schedule] { root.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
+        statistics.orientation = .horizontal; statistics.distribution = .fillEqually; statistics.spacing = 6
+        let hero = NSStackView(views: [title, NSView(), statistics, floatingButton, create]); hero.spacing = 10
+        for child in [masthead, mastheadRule, schedule, scheduleRule] { root.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
         masthead.addSubview(hero); hero.translatesAutoresizingMaskIntoConstraints = false
         hero.alignment = .centerY
         NSLayoutConstraint.activate([
-            masthead.topAnchor.constraint(equalTo: root.topAnchor, constant: 5),
+            masthead.topAnchor.constraint(equalTo: root.topAnchor),
             masthead.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             masthead.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            masthead.heightAnchor.constraint(equalToConstant: 65),
+            masthead.heightAnchor.constraint(equalToConstant: 54),
             hero.centerYAnchor.constraint(equalTo: masthead.centerYAnchor),
             hero.leadingAnchor.constraint(equalTo: masthead.leadingAnchor, constant: 18),
-            hero.trailingAnchor.constraint(equalTo: masthead.trailingAnchor, constant: -16),
-            hero.heightAnchor.constraint(equalToConstant: 36),
-            statistics.widthAnchor.constraint(equalToConstant: 300),
-            schedule.topAnchor.constraint(equalTo: masthead.bottomAnchor, constant: 7), schedule.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            schedule.trailingAnchor.constraint(equalTo: root.trailingAnchor), schedule.heightAnchor.constraint(equalToConstant: 48),
-            row.leadingAnchor.constraint(equalTo: schedule.leadingAnchor, constant: 16), row.trailingAnchor.constraint(equalTo: schedule.trailingAnchor, constant: -8),
-            row.centerYAnchor.constraint(equalTo: schedule.centerYAnchor), week.widthAnchor.constraint(greaterThanOrEqualToConstant: 280)
+            hero.trailingAnchor.constraint(equalTo: masthead.trailingAnchor, constant: -18),
+            hero.heightAnchor.constraint(equalToConstant: 32),
+            statistics.widthAnchor.constraint(equalToConstant: 360),
+            mastheadRule.topAnchor.constraint(equalTo: masthead.bottomAnchor),
+            mastheadRule.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            mastheadRule.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            mastheadRule.heightAnchor.constraint(equalToConstant: 1.5),
+            schedule.topAnchor.constraint(equalTo: mastheadRule.bottomAnchor),
+            schedule.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            schedule.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            schedule.heightAnchor.constraint(equalToConstant: 39),
+            row.leadingAnchor.constraint(equalTo: schedule.leadingAnchor, constant: 18),
+            row.trailingAnchor.constraint(equalTo: schedule.trailingAnchor, constant: -18),
+            row.centerYAnchor.constraint(equalTo: schedule.centerYAnchor),
+            week.widthAnchor.constraint(greaterThanOrEqualToConstant: 260),
+            scheduleRule.topAnchor.constraint(equalTo: schedule.bottomAnchor),
+            scheduleRule.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scheduleRule.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scheduleRule.heightAnchor.constraint(equalToConstant: 1.5),
         ])
         return root
     }
@@ -234,19 +272,24 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
                       store.items.filter { !$0.deleted && $0.completedAt.map { Day.string($0) == Day.string() } == true }.count]
         for (index, title) in ["待办", "执行中", "待处理", "今日完成"].enumerated() {
             let button = WorkspaceButton(title: "\(counts[index]) " + title, target: self, action: #selector(selectStatistic(_:)))
-            button.quiet = true; button.font = .systemFont(ofSize: 11, weight: .medium)
+            button.quiet = false; button.font = .systemFont(ofSize: 11, weight: .semibold)
             button.tag = index; button.setAccessibilityLabel(title + " " + String(counts[index]))
             statistics.addArrangedSubview(button)
         }
     }
     @objc private func previousWeek() { weekOffset -= 1; renderHeader() }
     @objc private func nextWeek() { weekOffset += 1; renderHeader() }
-    @objc private func clearSchedule() { selectedScheduleDay = nil; selectedRecordDay = nil; dates.selectItem(at: 0); reload() }
+    @objc private func clearSchedule(_ sender: NSButton) {
+        SakugaFX.shared.buttonSecondary(on: sender)
+        selectedScheduleDay = nil; selectedRecordDay = nil; dates.selectItem(at: 0); reload()
+    }
     @objc private func selectSchedule(_ sender: WorkspaceSegmentedControl) {
+        SakugaFX.shared.stamp(on: sender)
         selectedScheduleDay = weekDays.indices.contains(sender.selectedSegment) ? weekDays[sender.selectedSegment] : nil
         selectedRecordDay = nil; dates.selectItem(at: 0); reload()
     }
     @objc private func selectStatistic(_ sender: NSButton) {
+        SakugaFX.shared.tabLand(on: sender, direction: 1)
         status.selectedSegment = [1, 4, 5, 2][sender.tag]
         selectedScheduleDay = nil
         dateMode.selectItem(at: sender.tag == 3 ? 2 : 0)
@@ -257,7 +300,8 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
     }
     private var selectedRecordDay: String?
     @objc private func dateModeChanged() { dates.selectItem(at: 0); selectedRecordDay = nil; selectedScheduleDay = nil; reload() }
-    @objc private func createTask() {
+    @objc private func createTask(_ sender: NSButton) {
+        SakugaFX.shared.buttonImpact(on: sender)
         guard let window = view.window else { return }
         presentCreateTask(in: window) { [weak self] id in
             guard let self else { return }
@@ -273,23 +317,17 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
     }
 
     func presentCreateTask(in window: NSWindow, onCreated: @escaping (String) -> Void) {
-        let alert = NSAlert()
-        alert.messageText = "新建任务"
-        alert.informativeText = "写下需要完成的事，创建后可编辑日期和执行配置。"
-        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 28))
-        input.placeholderString = "任务标题"
-        input.setAccessibilityLabel("任务标题")
-        alert.accessoryView = input
-        alert.addButton(withTitle: "创建")
-        alert.addButton(withTitle: "取消")
-        alert.window.initialFirstResponder = input
-        alert.beginSheetModal(for: window) { [weak self] result in
-            guard result == .alertFirstButtonReturn, let self else { return }
-            let title = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !title.isEmpty else { return }
+        MangaModal.present(in: window, title: "新建任务", message: "写下需要完成的事，创建后可编辑日期和执行配置。",
+                           placeholder: "任务标题",
+                           makeButton: { title, primary in
+                               let b = WorkspaceButton(title: title, target: nil, action: nil)
+                               WorkspaceStyle.button(b, primary: primary)
+                               return b
+                           }) { [weak self] title in
+            guard let self else { return }
             do {
                 try self.store.add(title, day: Day.string())
-                if let task = self.store.items.last { onCreated(task.id) }
+                if let task = self.store.items.first(where: { $0.title == title }) ?? self.store.items.last { onCreated(task.id) }
             } catch { NSAlert(error: error).beginSheetModal(for: window) }
         }
     }
@@ -355,10 +393,12 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         }
     }
     @objc private func filterChanged(_ sender: NSControl) {
+        if sender === status { SakugaFX.shared.tabLand(on: sender, direction: 1) }
         if sender === dates { selectedRecordDay = nil; selectedScheduleDay = nil }
         reload()
     }
     @objc private func openFullProgress() {
+        SakugaFX.shared.forward(on: openProgressButton)
         if let selectedID { onOpenProgress?(selectedID) }
     }
     @objc private func toggleFloating() {floating.toggleFloating()}
@@ -417,7 +457,7 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         if item.completed {parts.append("完成时间："+time(item.completedAt))};if item.deleted {parts.append("删除时间："+time(item.deletedAt))}
         if let refs=item.sources, !refs.isEmpty {parts.append("来源：\n"+refs.map{$0.title+"\n"+($0.url ?? "")}.joined(separator:"\n\n"))}
         let priority = ["需要处理：", "等待条件：", "最近执行结果：", "当前内容："]
-        let requirements = parts.filter { $0.hasPrefix("任务要求\n") || $0.hasPrefix("日程安排\n") || $0.hasPrefix("项目资料\n") }
+        let requirements = parts.filter { $0.hasPrefix("日程安排\n") } + parts.filter { $0.hasPrefix("任务要求\n") || $0.hasPrefix("项目资料\n") }
         let first = parts.filter { value in priority.contains { value.hasPrefix($0) } }
         let rest = parts.filter { value in !requirements.contains(value) && !first.contains(value) }
         let recordPrefixes = ["完整原文\n", "操作记录：", "判断依据：", "记录信息\n", "完成时间：", "删除时间：", "来源：", "最近一次表格自动更新："]
@@ -436,22 +476,27 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         var addedRecordsHeading = false
         for value in values {
             if value.hasPrefix("日程安排\n") {
-                let heading = NSTextField(labelWithString: "日程安排")
-                heading.font = .systemFont(ofSize: 16, weight: .semibold)
-                sections.addArrangedSubview(heading)
                 let properties = NSStackView()
                 properties.orientation = .horizontal; properties.distribution = .fillEqually
-                properties.alignment = .top; properties.spacing = 16
-                properties.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 12, right: 0)
+                properties.alignment = .top; properties.spacing = 10
                 for (name, value) in [("安排日期", item.scheduledDay), ("截止日期", item.deadline ?? "未设置")] {
+                    let cell = MangaMetaCellBox()
                     let nameLabel = NSTextField(labelWithString: name)
-                    nameLabel.font = .systemFont(ofSize: 11); nameLabel.textColor = WorkspaceStyle.muted
+                    nameLabel.font = .systemFont(ofSize: 10.5, weight: .medium); nameLabel.textColor = TankobonPalette.inkSoft
                     let valueLabel = NSTextField(labelWithString: value)
-                    valueLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+                    valueLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .bold)
+                    valueLabel.textColor = TankobonPalette.ink
                     valueLabel.isSelectable = true
                     let column = NSStackView(views: [nameLabel, valueLabel])
-                    column.orientation = .vertical; column.alignment = .leading; column.spacing = 7
-                    properties.addArrangedSubview(column)
+                    column.orientation = .vertical; column.alignment = .leading; column.spacing = 4
+                    cell.addSubview(column); column.translatesAutoresizingMaskIntoConstraints = false
+                    NSLayoutConstraint.activate([
+                        column.topAnchor.constraint(equalTo: cell.topAnchor, constant: 8),
+                        column.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 11),
+                        column.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -11),
+                        column.bottomAnchor.constraint(equalTo: cell.bottomAnchor, constant: -8),
+                    ])
+                    properties.addArrangedSubview(cell)
                 }
                 sections.addArrangedSubview(properties)
                 properties.widthAnchor.constraint(equalTo: sections.widthAnchor).isActive = true
@@ -465,12 +510,7 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
             let collapsible = folded.contains(heading) || (heading != "任务要求" && body.count > 2000)
             if heading != "任务要求" && heading != "项目资料" {
                 let records = ["完整原文", "操作记录", "判断依据", "记录信息", "完成时间", "删除时间", "来源", "最近一次表格自动更新"].contains(heading)
-                if (records && !addedRecordsHeading) || (!records && !addedProgressHeading) {
-                    let group = NSTextField(labelWithString: records ? "来源与记录" : "执行进展")
-                    group.font = .systemFont(ofSize: 16, weight: .semibold)
-                    sections.addArrangedSubview(group)
-                    if records { addedRecordsHeading = true } else { addedProgressHeading = true }
-                }
+                if records { addedRecordsHeading = true } else { addedProgressHeading = true }
             }
             let preview = body.count > 2000 && !folded.contains(heading) ? String(ExecutionPrivacy.redacted(body, sources: item.sources ?? []).prefix(180)) + "…" : nil
             let section = TaskDetailSection(title: heading, text: { ExecutionPrivacy.redacted(body, sources: item.sources ?? []) }, preview: preview,
@@ -490,33 +530,71 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
     private func updateActions() {
         let all = [approveButton, dismissButton, restoreButton, runButton, pauseButton, codexButton, editButton, completeButton, sourceButton]
         let primary = [approveButton, restoreButton, pauseButton, runButton, completeButton].first { !$0.isHidden && $0.isEnabled }
-        for child in controls.arrangedSubviews { controls.removeArrangedSubview(child); child.removeFromSuperview() }
-        if let primary { WorkspaceStyle.button(primary, primary: true); controls.addArrangedSubview(primary) }
+        var desired: [NSView] = []
+        if let primary { WorkspaceStyle.button(primary, primary: true); desired.append(primary) }
+        if !progressEntry.isHidden || selected != nil { desired.append(openProgressButton) }
+        desired.append(moreButton)
+        // Only rebuild when the set of buttons actually changes, so a button that was just clicked keeps bouncing.
+        if controls.arrangedSubviews.map(ObjectIdentifier.init) != desired.map(ObjectIdentifier.init) {
+            for child in controls.arrangedSubviews { controls.removeArrangedSubview(child); child.removeFromSuperview() }
+            for view in desired { controls.addArrangedSubview(view) }
+        }
         let menu = NSMenu(); menu.autoenablesItems = false
         for button in all where button !== primary && !button.isHidden {
             let item = NSMenuItem(title: button.title, action: #selector(performMore(_:)), keyEquivalent: "")
             item.target = self; item.representedObject = button; item.isEnabled = button.isEnabled
             menu.addItem(item)
         }
-        moreButton.menu = menu; controls.addArrangedSubview(moreButton)
+        moreButton.menu = menu
     }
     @objc private func showMore() {
-        moreButton.menu?.popUp(positioning: nil, at: NSPoint(x: 0, y: moreButton.bounds.height + 4), in: moreButton)
+        guard let menu = moreButton.menu, !menu.items.isEmpty else { return }
+        SakugaFX.shared.menuPop(on: moreButton)
+        let list = NSStackView()
+        list.orientation = .vertical; list.spacing = 0; list.alignment = .leading
+        for (i, item) in menu.items.enumerated() {
+            let row = MangaMenuButton(title: item.title, target: self, action: #selector(performMoreRow(_:)))
+            row.tag = i
+            row.isEnabled = item.isEnabled
+            row.showsDivider = i < menu.items.count - 1
+            list.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
+        }
+        list.widthAnchor.constraint(greaterThanOrEqualToConstant: 172).isActive = true
+        MangaFloatingPanel.show(list, anchoredTo: moreButton, edge: .below)
+    }
+    @objc private func performMoreRow(_ sender: NSButton) {
+        MangaFloatingPanel.closeCurrent()
+        guard let item = moreButton.menu?.items[safe: sender.tag] else { return }
+        performMore(item)
     }
     @objc private func performMore(_ sender: NSMenuItem) {
         guard let button = sender.representedObject as? NSButton, button.isEnabled, let action = button.action else { return }
         NSApp.sendAction(action, to: button.target, from: button)
     }
-    @objc private func runSelected() {if let item=selected {floating.runExecution(item)}}
-    @objc private func pauseSelected() {if let item=selected {floating.pauseExecution(item)}}
+    @objc private func runSelected() {
+        SakugaFX.shared.launch(on: runButton)
+        if let item=selected {floating.runExecution(item)}
+    }
+    @objc private func pauseSelected() {
+        SakugaFX.shared.halt(on: pauseButton)
+        if let item=selected {floating.pauseExecution(item)}
+    }
     @objc private func openCodexSelected() {if let item=selected {floating.openCodex(item)}}
     @objc private func restoreSelected() {
         guard let item=selected, item.deleted else{return}
+        SakugaFX.shared.rewind(on: restoreButton)
         do {try store.restore(item.id);reload()}
         catch {let alert=NSAlert();alert.messageText="还原失败";alert.informativeText=error.localizedDescription;alert.runModal()}
     }
-    @objc private func approveSelected() { reviewSelected(approve:true) }
-    @objc private func dismissSelected() { reviewSelected(approve:false) }
+    @objc private func approveSelected() {
+        SakugaFX.shared.approve(on: approveButton)
+        reviewSelected(approve:true)
+    }
+    @objc private func dismissSelected() {
+        SakugaFX.shared.dismiss(on: dismissButton)
+        reviewSelected(approve:false)
+    }
     private func reviewSelected(approve:Bool) {
         guard let item=selected else{return}
         do {
@@ -530,54 +608,98 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
     @objc private func editSelected() {if let item=selected {floating.edit(item,parent:view.window)}}
     @objc private func toggleCompleted() {
         guard let item=selected else{return}
+        SakugaFX.shared.checkBurst(on: completeButton, checked: !item.completed)
         do {try store.toggle(item.id);if item.completed {try store.roll(to:Day.string())};reload()} catch {let alert=NSAlert();alert.messageText="待办保存失败";alert.informativeText=error.localizedDescription;alert.runModal()}
     }
     @objc private func openSources() {if let item=selected {floating.showSources(item,parent:view.window)}}
     func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int { items.count }
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
         let card = collectionView.makeItem(withIdentifier: .init("task-card"), for: indexPath) as! TaskCardItem
-        card.configure(items[indexPath.item]); return card
+        let item = items[indexPath.item]
+        card.configure(item, index: indexPath.item) { [weak self] button in
+            guard let self else { return }
+            SakugaFX.shared.checkBurst(on: button, checked: !item.completed)
+            // Let the checkbox finish its spring before the board reloads and replaces the card.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self] in
+                guard let self else { return }
+                do {
+                    try self.store.toggle(item.id)
+                    if item.completed { try self.store.roll(to: Day.string()) }
+                    self.reload()
+                } catch {}
+            }
+        }
+        return card
     }
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
-        if let path = indexPaths.first, items.indices.contains(path.item) { selectTask(items[path.item].id) }
+        if let path = indexPaths.first, items.indices.contains(path.item) {
+            if let card = collectionView.item(at: path) {
+                SakugaFX.shared.panelFocus(on: card.view)
+            }
+            selectTask(items[path.item].id)
+        }
     }
 }
 
 private final class TaskBoardLayout: NSCollectionViewLayout {
     private var attributes: [NSCollectionViewLayoutAttributes] = []
+    private var kinds: [MangaKomaKind] = []
     private var size = NSSize.zero
+
+    var isWideItem: ((Int) -> Bool)?
+
     override func prepare() {
         guard let collectionView else { return }
         let width = max(240, collectionView.enclosingScrollView?.contentView.bounds.width ?? collectionView.bounds.width)
         let count = collectionView.numberOfItems(inSection: 0)
         let columns = Self.columns(for: width)
-        let available = width - 32
-        let gutter: CGFloat = 2
-        var y: CGFloat = 4
+        let available = width - 36
+        let slant = MangaKomaRenderer.horizontalSlant
+        var y: CGFloat = 6
         attributes = []
-        for first in stride(from: 0, to: count, by: columns) {
-            let row = first / columns
-            let height: CGFloat = row.isMultiple(of: 2) ? 184 : 166
-            let paired = columns == 2 && first + 1 < count
-            let leftWidth = paired ? floor((available - gutter) * (row.isMultiple(of: 2) ? 0.57 : 0.43)) : available
-            let left = NSCollectionViewLayoutAttributes(forItemWith: IndexPath(item: first, section: 0))
-            left.frame = NSRect(x: 18, y: y, width: leftWidth, height: height)
-            attributes.append(left)
-            if paired {
-                let right = NSCollectionViewLayoutAttributes(forItemWith: IndexPath(item: first + 1, section: 0))
-                right.frame = NSRect(x: left.frame.maxX + gutter, y: y, width: available - leftWidth - gutter, height: height)
+        kinds = Array(repeating: .rect, count: count)
+
+        var idx = 0
+        var pairRow = 0
+        while idx < count {
+            let forceWide = columns == 1 || (isWideItem?(idx) ?? false) || idx == count - 1
+            if forceWide {
+                let h: CGFloat = 130
+                let attr = NSCollectionViewLayoutAttributes(forItemWith: IndexPath(item: idx, section: 0))
+                attr.frame = NSRect(x: 18, y: y, width: available, height: h)
+                attributes.append(attr)
+                kinds[idx] = columns == 2 ? .wide : .rect
+                y += h + 10
+                idx += 1
+            } else {
+                let flip = !pairRow.isMultiple(of: 2)
+                let h: CGFloat = flip ? 120 : 126
+                let ratio: CGFloat = flip ? 0.42 : 0.59
+                let leftW = floor(available * ratio)
+                let rightW = available - leftW
+
+                let left = NSCollectionViewLayoutAttributes(forItemWith: IndexPath(item: idx, section: 0))
+                left.frame = NSRect(x: 18, y: y, width: leftW, height: h)
+                attributes.append(left)
+                kinds[idx] = flip ? .leftFlip : .left
+
+                // Shift right panel left by `slant` (18pt) and widen by `slant` so both diagonal edges
+                // are mathematically parallel with an exact 11pt white manga gutter.
+                let right = NSCollectionViewLayoutAttributes(forItemWith: IndexPath(item: idx + 1, section: 0))
+                right.frame = NSRect(x: left.frame.maxX - slant, y: y, width: rightW + slant, height: h)
                 attributes.append(right)
+                kinds[idx + 1] = flip ? .rightFlip : .right
+
+                y += h + 10
+                pairRow += 1
+                idx += 2
             }
-            y += height + 10
         }
-        size = NSSize(width: width, height: max(collectionView.enclosingScrollView?.contentView.bounds.height ?? 0, y + 8))
+        size = NSSize(width: width, height: max(collectionView.enclosingScrollView?.contentView.bounds.height ?? 0, y + 12))
     }
 
-    static func edges(at index: Int, width: CGFloat, count: Int) -> MangaPanelEdges {
-        guard columns(for: width) == 2 else { return .init() }
-        let cut: CGFloat = (index / 2).isMultiple(of: 2) ? 7 : -7
-        if !index.isMultiple(of: 2) { return .init(left: cut) }
-        return index + 1 < count ? .init(right: cut) : .init()
+    func komaKind(at index: Int) -> MangaKomaKind {
+        kinds.indices.contains(index) ? kinds[index] : .rect
     }
 
     private static func columns(for width: CGFloat) -> Int { width >= 540 ? 2 : 1 }
@@ -588,63 +710,132 @@ private final class TaskBoardLayout: NSCollectionViewLayout {
 }
 
 private final class TaskCardItem: NSCollectionViewItem {
-    private let tags = WorkspaceTagList(maximumLines: 2)
+    private let indexLabel = NSTextField(labelWithString: "")
+    private let tags = WorkspaceTagList(maximumLines: 1)
+    private let checkButton = MangaCheckboxButton()
     private let titleLabel = NSTextField(wrappingLabelWithString: "")
+    private let progressBar = MangaMiniProgressBar()
+    private let footDivider = MangaInkRule(TankobonPalette.rowDivider)
     private let date = NSTextField(labelWithString: "")
     private let statusLabel = NSTextField(labelWithString: "")
-    private let statusMarker = MangaStatusMarker()
+    private var onToggleComplete: ((NSButton) -> Void)?
+    private var leadingInset: NSLayoutConstraint?
+    private var trailingInset: NSLayoutConstraint?
+    private var bottomInset: NSLayoutConstraint?
+    private var progressHeight: NSLayoutConstraint?
     override var isSelected: Bool { didSet { updateColor() } }
     override func loadView() {
         view = TaskCardSurface()
-        titleLabel.font = .systemFont(ofSize: 18, weight: .heavy)
+        indexLabel.font = TankobonPalette.serifFont(size: 10, bold: true)
+        indexLabel.textColor = TankobonPalette.inkSoft
+        indexLabel.setContentHuggingPriority(.required, for: .horizontal)
+        indexLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        checkButton.target = self; checkButton.action = #selector(toggleDoneClicked(_:))
+
+        titleLabel.font = .systemFont(ofSize: 15.5, weight: .bold)
+        titleLabel.textColor = TankobonPalette.ink
         titleLabel.maximumNumberOfLines = 2; titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.cell?.wraps = true; titleLabel.cell?.isScrollable = false
+
         date.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        statusLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        let arrow = NSImageView(image: NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil) ?? NSImage())
-        for child in [tags, titleLabel, date, statusLabel, statusMarker, arrow] { view.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
+        date.textColor = TankobonPalette.inkSoft
+        statusLabel.font = .systemFont(ofSize: 11, weight: .bold)
+        statusLabel.alignment = .right
+        statusLabel.wantsLayer = true
+
+        for child in [indexLabel, tags, checkButton, titleLabel, progressBar, footDivider, date, statusLabel] {
+            view.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false
+        }
+        let lead = indexLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 18)
+        let trail = checkButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -18)
+        let bot = date.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -14)
+        let pHeight = progressBar.heightAnchor.constraint(equalToConstant: 0)
+        leadingInset = lead; trailingInset = trail; bottomInset = bot; progressHeight = pHeight
+
         NSLayoutConstraint.activate([
-            arrow.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -22), arrow.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-            arrow.widthAnchor.constraint(equalToConstant: 13), arrow.heightAnchor.constraint(equalToConstant: 13),
-            tags.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
-            tags.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            tags.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -22),
-            titleLabel.topAnchor.constraint(equalTo: view.topAnchor, constant: 17), titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 22),
-            titleLabel.trailingAnchor.constraint(equalTo: arrow.leadingAnchor, constant: -8),
-            tags.bottomAnchor.constraint(lessThanOrEqualTo: date.topAnchor, constant: -10),
-            date.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor), date.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -22),
-            date.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -8),
-            statusMarker.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            statusMarker.centerYAnchor.constraint(equalTo: statusLabel.centerYAnchor),
-            statusMarker.widthAnchor.constraint(equalToConstant: 21),
-            statusMarker.heightAnchor.constraint(equalToConstant: 21),
-            statusLabel.leadingAnchor.constraint(equalTo: statusMarker.trailingAnchor, constant: 5), statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -22),
-            statusLabel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -14)
+            lead, indexLabel.topAnchor.constraint(equalTo: view.topAnchor, constant: 14),
+            tags.leadingAnchor.constraint(equalTo: indexLabel.trailingAnchor, constant: 6),
+            tags.centerYAnchor.constraint(equalTo: indexLabel.centerYAnchor),
+            tags.trailingAnchor.constraint(lessThanOrEqualTo: checkButton.leadingAnchor, constant: -8),
+            trail, checkButton.centerYAnchor.constraint(equalTo: indexLabel.centerYAnchor),
+            checkButton.widthAnchor.constraint(equalToConstant: 20), checkButton.heightAnchor.constraint(equalToConstant: 20),
+
+            titleLabel.topAnchor.constraint(equalTo: indexLabel.bottomAnchor, constant: 10),
+            titleLabel.leadingAnchor.constraint(equalTo: indexLabel.leadingAnchor),
+            titleLabel.trailingAnchor.constraint(equalTo: checkButton.trailingAnchor),
+
+            progressBar.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
+            progressBar.leadingAnchor.constraint(equalTo: indexLabel.leadingAnchor),
+            progressBar.trailingAnchor.constraint(equalTo: checkButton.trailingAnchor),
+            pHeight,
+
+            footDivider.leadingAnchor.constraint(equalTo: indexLabel.leadingAnchor),
+            footDivider.trailingAnchor.constraint(equalTo: checkButton.trailingAnchor),
+            footDivider.bottomAnchor.constraint(equalTo: date.topAnchor, constant: -7),
+            footDivider.heightAnchor.constraint(equalToConstant: 1),
+
+            date.leadingAnchor.constraint(equalTo: indexLabel.leadingAnchor),
+            bot,
+            statusLabel.trailingAnchor.constraint(equalTo: checkButton.trailingAnchor),
+            statusLabel.centerYAnchor.constraint(equalTo: date.centerYAnchor),
+            date.trailingAnchor.constraint(lessThanOrEqualTo: statusLabel.leadingAnchor, constant: -8),
         ])
         updateColor()
     }
-    func configure(_ item: TodoItem) {
+    @objc private func toggleDoneClicked(_ sender: NSButton) {
+        onToggleComplete?(sender)
+    }
+    func configure(_ item: TodoItem, index: Int, onToggleComplete: @escaping (NSButton) -> Void) {
         _ = view
+        self.onToggleComplete = onToggleComplete
+        indexLabel.stringValue = String(format: "コマ %02d", index + 1)
+        checkButton.isChecked = item.completed
         let presentation = TaskPresentation(title: item.title, workflow: item.workflow, codeName: item.codeName, sourceRequirements: (item.sources ?? []).sorted { $0.createdAt < $1.createdAt }.map(\.body))
         titleLabel.stringValue = presentation.heading
         tags.identifier = .init("todo-card-tags")
         titleLabel.toolTip = item.title
-        tags.setTags(presentation.tags, primaryFirst: presentation.kind != nil, fullTexts: presentation.fullTags)
-        date.stringValue = item.deadline.map { "截止  " + $0 } ?? "安排  " + item.scheduledDay
+        tags.setTags(Array(presentation.tags.prefix(2)), primaryFirst: false, fullTexts: presentation.fullTags)
+        date.stringValue = item.deadline.map { "截止 " + $0 } ?? "安排 " + item.scheduledDay
         let progress = TaskProgressPresentation(item, includeEvents: false)
         statusLabel.toolTip = progress.note
-        statusLabel.stringValue = progress.status
-        statusMarker.update(symbol: progress.symbol, color: WorkspaceMangaStyle.ink, showsBurst: progress.showsFailureBurst)
-        (view as? TaskCardSurface)?.texture = progress.tone == .active ? .motion : progress.tone == .success ? .screen : .plain
+        let isAlert = item.needsReview
+        statusLabel.stringValue = isAlert ? " \(progress.status) " : progress.status
+        statusLabel.layer?.backgroundColor = isAlert ? TankobonPalette.ink.cgColor : NSColor.clear.cgColor
+        statusLabel.textColor = isAlert ? .white : TankobonPalette.ink
+
+        let isRunning = progress.tone == .active
+        progressBar.isHidden = !isRunning
+        progressHeight?.constant = isRunning ? 10 : 0
+        progressBar.progress = isRunning ? 0.68 : 0
+
+        if let surface = view as? TaskCardSurface {
+            surface.tone = isRunning ? .speedlines : (item.needsReview ? .dots : .plain)
+            surface.featured = isRunning
+            surface.alphaValue = item.completed ? 0.55 : 1.0
+        }
         view.toolTip = item.title; view.setAccessibilityLabel(item.title + "，" + statusLabel.stringValue)
         updateColor()
     }
     override func apply(_ layoutAttributes: NSCollectionViewLayoutAttributes) {
         super.apply(layoutAttributes)
-        guard let collectionView, let indexPath = layoutAttributes.indexPath else { return }
-        let width = collectionView.enclosingScrollView?.contentView.bounds.width ?? collectionView.bounds.width
-        (view as? TaskCardSurface)?.edges = TaskBoardLayout.edges(at: indexPath.item, width: width,
-                                                                count: collectionView.numberOfItems(inSection: 0))
+        guard let collectionView, let indexPath = layoutAttributes.indexPath,
+              let layout = collectionView.collectionViewLayout as? TaskBoardLayout else { return }
+        let kind = layout.komaKind(at: indexPath.item)
+        guard (view as? TaskCardSurface)?.komaKind != kind else { return }
+        (view as? TaskCardSurface)?.komaKind = kind
+        let (lead, trail, bot): (CGFloat, CGFloat, CGFloat) = {
+            switch kind {
+            case .left, .leftFlip: return (18, -34, -16)
+            case .right, .rightFlip: return (34, -20, -16)
+            case .wide: return (20, -22, -22)
+            default: return (18, -20, -16)
+            }
+        }()
+        DispatchQueue.main.async { [weak self] in
+            self?.leadingInset?.constant = lead
+            self?.trailingInset?.constant = trail
+            self?.bottomInset?.constant = bot
+        }
     }
     override func prepareForReuse() {
         super.prepareForReuse()
@@ -653,24 +844,26 @@ private final class TaskCardItem: NSCollectionViewItem {
     private func updateColor() {
         guard isViewLoaded else { return }
         (view as? TaskCardSurface)?.selected = isSelected
-        titleLabel.textColor = .labelColor
-        for label in [date, statusLabel] { label.textColor = WorkspaceStyle.muted }
     }
 }
 
 private final class TaskCardSurface: NSView {
     var selected = false { didSet { needsDisplay = true } }
-    var edges = MangaPanelEdges() { didSet { needsDisplay = true } }
-    var texture = MangaPanel.Texture.plain { didSet { needsDisplay = true } }
+    var komaKind: MangaKomaKind = .rect { didSet { needsDisplay = true } }
+    var tone: MangaKomaTone = .plain { didSet { needsDisplay = true } }
+    var featured = false { didSet { needsDisplay = true } }
     private var hovering = false
 
     override func draw(_ dirtyRect: NSRect) {
-        let left = 2 + abs(edges.left)
-        let right = 2 + abs(edges.right)
-        let panel = NSRect(x: left, y: 2, width: bounds.width - left - right, height: bounds.height - 4)
-        MangaPanel.draw(in: self, rect: panel, edges: edges,
-                        fill: selected ? WorkspaceStyle.selection : WorkspaceStyle.surface,
-                        texture: texture, emphasized: selected, lineWidth: hovering ? 2.3 : 1.7)
+        MangaKomaRenderer.draw(
+            in: self,
+            bounds: bounds,
+            kind: komaKind,
+            tone: tone,
+            selected: selected,
+            hovering: hovering,
+            featured: featured
+        )
     }
 
     override func updateTrackingAreas() {
@@ -715,43 +908,60 @@ private final class TaskDetailSection: NSStackView {
         body = NSTextField(wrappingLabelWithString: "")
         disclosure = WorkspaceButton(title: title, target: nil, action: nil)
         super.init(frame: .zero)
+        wantsLayer = true
         orientation = .vertical; alignment = .leading; spacing = 10
-        edgeInsets = NSEdgeInsets(top: 14, left: 0, bottom: 14, right: 0)
-        let rule = WorkspaceSurface(WorkspaceStyle.outline.withAlphaComponent(0.4))
-        addArrangedSubview(rule); rule.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
-        rule.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
+        edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
         if collapsible {
             (disclosure as? WorkspaceButton)?.quiet = true
             disclosure.alignment = .left
             disclosure.identifier = .init("section-toggle-" + title)
-            disclosure.isBordered = false; disclosure.font = .systemFont(ofSize: 12, weight: .semibold)
-            disclosure.contentTintColor = WorkspaceStyle.muted
+            disclosure.isBordered = false; disclosure.font = TankobonPalette.serifFont(size: 12, bold: true)
+            disclosure.contentTintColor = TankobonPalette.inkSoft
             disclosure.imagePosition = .imageLeading; disclosure.target = self; disclosure.action = #selector(toggle)
             disclosure.setAccessibilityLabel(title)
             addArrangedSubview(disclosure)
         } else {
             let label = NSTextField(labelWithString: title)
-            label.font = .systemFont(ofSize: title == "任务要求" || title == "项目资料" ? 16 : 13, weight: .semibold); label.textColor = .labelColor
+            label.font = TankobonPalette.serifFont(size: 12.5, bold: true); label.textColor = TankobonPalette.ink
             addArrangedSubview(label)
         }
         if let preview {
             summary.stringValue = preview; summary.font = .systemFont(ofSize: 13)
-            summary.textColor = WorkspaceStyle.muted; summary.maximumNumberOfLines = 3
-            addArrangedSubview(summary); summary.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+            summary.textColor = TankobonPalette.inkSoft; summary.maximumNumberOfLines = 3
+            addArrangedSubview(summary); summary.widthAnchor.constraint(equalTo: widthAnchor, constant: -32).isActive = true
         }
         body.identifier = .init("section-body-" + title)
         body.allowsEditingTextAttributes = true
         body.isSelectable = true; body.maximumNumberOfLines = 0
         body.setContentCompressionResistancePriority(.required, for: .vertical)
         addArrangedSubview(body)
-        body.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        body.widthAnchor.constraint(equalTo: widthAnchor, constant: -32).isActive = true
         applyExpansion()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    @objc private func toggle() { expanded.toggle(); applyExpansion(); changed(expanded) }
+    override func draw(_ dirtyRect: NSRect) {
+        let outer = bounds.insetBy(dx: 1, dy: 1)
+        TankobonPalette.surface.setFill()
+        NSBezierPath(rect: outer).fill()
+        TankobonPalette.ink.setStroke()
+        let border = NSBezierPath(rect: outer)
+        border.lineWidth = 1.6
+        border.stroke()
+        let inner = outer.insetBy(dx: 3.5, dy: 3.5)
+        if inner.width > 8 && inner.height > 8 {
+            let innerPath = NSBezierPath(rect: inner)
+            innerPath.lineWidth = 0.8
+            TankobonPalette.ink.withAlphaComponent(0.45).setStroke()
+            innerPath.stroke()
+        }
+    }
+    @objc private func toggle() {
+        SakugaFX.shared.buttonSecondary(on: disclosure)
+        expanded.toggle(); applyExpansion(); changed(expanded)
+    }
     private func applyExpansion() {
         if expanded, let provider = textProvider {
-            body.attributedStringValue = WorkspaceStyle.readingText(provider(), size: 14)
+            body.attributedStringValue = WorkspaceStyle.readingText(provider(), size: 13)
             textProvider = nil
         }
         summary.isHidden = expanded
@@ -759,4 +969,8 @@ private final class TaskDetailSection: NSStackView {
         disclosure.image = NSImage(systemSymbolName: expanded ? "chevron.down" : "chevron.right", accessibilityDescription: nil)
         disclosure.setAccessibilityValue(expanded ? "已展开" : "已折叠")
     }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

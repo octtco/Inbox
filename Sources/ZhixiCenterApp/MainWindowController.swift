@@ -10,6 +10,8 @@ final class MainWindowController: NSWindowController {
     private let automationButton = WorkspaceButton(title: "", target: nil, action: nil)
     private let automationPopover = NSPopover()
     private let sourcePicker = WorkspacePicker(symbol: "line.3.horizontal.decrease")
+    private let sourceTabs = WorkspaceSegmentedControl(labels: ["全部消息", "未读", "飞书", "A 面变化", "Codex"], showsGlass: false)
+    private var suppressAutoRead = false
     private let readButton = WorkspaceButton(title: "全部已读", target: nil, action: nil)
     private var sourceUnreadCounts: [EventSource: Int] = [:]
     var onReadStateChanged: (() -> Void)?
@@ -69,12 +71,13 @@ final class MainWindowController: NSWindowController {
     private let detailBodyTextView = NSTextField(wrappingLabelWithString: "")
     private let detailOpenButton = WorkspaceButton(title: "打开原页面", target: nil, action: nil)
     private let searchField = NSTextField()
+    private let chapterTitleLabel = NSTextField(labelWithString: "第01話 · 任务看板")
     private var selectedEventID: String?
 
     private let sidebarItems: [SidebarItem] = [
-        SidebarItem(scope: .todoHistory, title: "任务看板", symbol: "square.grid.2x2"),
-        SidebarItem(scope: .taskProgress, title: "任务进度", symbol: "point.topleft.down.to.point.bottomright.curvepath"),
-        SidebarItem(scope: .all, title: "全部消息", symbol: "tray.full"),
+        SidebarItem(scope: .todoHistory, title: "任务", symbol: "square.grid.2x2"),
+        SidebarItem(scope: .taskProgress, title: "进度", symbol: "point.topleft.down.to.point.bottomright.curvepath"),
+        SidebarItem(scope: .all, title: "消息", symbol: "tray.full"),
 
     ]
 
@@ -148,7 +151,10 @@ final class MainWindowController: NSWindowController {
         mergeBButton.setAccessibilityValue(enabled ? "已开启" : "已关闭")
     }
 
-    @objc private func toggleMergeB() { onToggleMergeB?() }
+    @objc private func toggleMergeB() {
+        onToggleMergeB?()
+        SakugaFX.shared.toggleSplash(on: mergeBButton, isOn: mergeBButton.state == .on)
+    }
 
     func reload() {
         refreshCounts()
@@ -193,7 +199,12 @@ final class MainWindowController: NSWindowController {
     }
 
     private func updateWorkspaceVisibility() {
-        searchField.placeholderString = selectedScope.isTaskWorkspace ? "搜索任务、项目或执行结果" : "搜索原始消息"
+        searchField.placeholderString = selectedScope.isTaskWorkspace ? "搜索任务、项目或执行结果…" : "搜索原始消息…"
+        switch selectedScope {
+        case .todoHistory: chapterTitleLabel.stringValue = "第01話 · 任务看板"
+        case .taskProgress: chapterTitleLabel.stringValue = "第02話 · 任务进度"
+        default: chapterTitleLabel.stringValue = "第03話 · 全部消息"
+        }
         let next: NSSplitViewItem?
         switch selectedScope {
         case .todoHistory: next = historyItem
@@ -231,6 +242,7 @@ final class MainWindowController: NSWindowController {
         window.titlebarSeparatorStyle = .none
         window.backgroundColor = WorkspaceStyle.surface
         window.isReleasedWhenClosed = false
+        SakugaFX.shared.install()
     }
 
     private func configureContent() {
@@ -239,14 +251,11 @@ final class MainWindowController: NSWindowController {
         splitController.splitView.dividerStyle = .thin
         splitController.splitView.autosaveName = "ZhixiCenterMainSplitView"
 
-        let sidebarItem = NSSplitViewItem(viewController: makeSidebarController())
-        sidebarItem.minimumThickness = 76
-        sidebarItem.maximumThickness = 76
-        sidebarItem.canCollapse = false
+        let sidebarVC = makeSidebarController()
 
         let listItem = NSSplitViewItem(contentListWithViewController: makeMessageListController())
-        listItem.minimumThickness = 280
-        listItem.maximumThickness = 320
+        listItem.minimumThickness = 320
+        listItem.maximumThickness = 380
 
         let detailItem = NSSplitViewItem(viewController: makeDetailController())
         detailItem.minimumThickness = 420
@@ -257,25 +266,48 @@ final class MainWindowController: NSWindowController {
         progressController.view = progressView
         progressItem = NSSplitViewItem(viewController: progressController)
         progressItem.minimumThickness = 540
-        splitController.addSplitViewItem(sidebarItem)
         splitController.addSplitViewItem(listItem)
         splitController.addSplitViewItem(detailItem)
+
         let root = NSViewController()
-        root.view = WorkspaceSurface(WorkspaceStyle.canvas)
+        let manuscript = MangaManuscriptSheetView()
+        root.view = manuscript
+        root.addChild(sidebarVC)
         root.addChild(splitController)
+
+        let spineRule = MangaInkRule()
         let header = makeWorkspaceHeader()
-        root.view.addSubview(header); root.view.addSubview(splitController.view)
-        header.translatesAutoresizingMaskIntoConstraints = false
-        splitController.view.translatesAutoresizingMaskIntoConstraints = false
+        let headerRule = MangaInkRule()
+
+        for v in [sidebarVC.view, spineRule, header, headerRule, splitController.view] {
+            manuscript.pageContainer.addSubview(v)
+            v.translatesAutoresizingMaskIntoConstraints = false
+        }
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: root.view.topAnchor),
-            header.leadingAnchor.constraint(equalTo: root.view.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
-            header.heightAnchor.constraint(equalToConstant: 60),
-            splitController.view.topAnchor.constraint(equalTo: header.bottomAnchor),
-            splitController.view.leadingAnchor.constraint(equalTo: root.view.leadingAnchor),
-            splitController.view.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
-            splitController.view.bottomAnchor.constraint(equalTo: root.view.bottomAnchor)
+            sidebarVC.view.topAnchor.constraint(equalTo: manuscript.pageContainer.topAnchor),
+            sidebarVC.view.leadingAnchor.constraint(equalTo: manuscript.pageContainer.leadingAnchor),
+            sidebarVC.view.bottomAnchor.constraint(equalTo: manuscript.pageContainer.bottomAnchor),
+            sidebarVC.view.widthAnchor.constraint(equalToConstant: 70),
+
+            spineRule.topAnchor.constraint(equalTo: manuscript.pageContainer.topAnchor),
+            spineRule.leadingAnchor.constraint(equalTo: sidebarVC.view.trailingAnchor),
+            spineRule.bottomAnchor.constraint(equalTo: manuscript.pageContainer.bottomAnchor),
+            spineRule.widthAnchor.constraint(equalToConstant: 2),
+
+            header.topAnchor.constraint(equalTo: manuscript.pageContainer.topAnchor),
+            header.leadingAnchor.constraint(equalTo: spineRule.trailingAnchor),
+            header.trailingAnchor.constraint(equalTo: manuscript.pageContainer.trailingAnchor),
+            header.heightAnchor.constraint(equalToConstant: 52),
+
+            headerRule.topAnchor.constraint(equalTo: header.bottomAnchor),
+            headerRule.leadingAnchor.constraint(equalTo: spineRule.trailingAnchor),
+            headerRule.trailingAnchor.constraint(equalTo: manuscript.pageContainer.trailingAnchor),
+            headerRule.heightAnchor.constraint(equalToConstant: 2),
+
+            splitController.view.topAnchor.constraint(equalTo: headerRule.bottomAnchor),
+            splitController.view.leadingAnchor.constraint(equalTo: spineRule.trailingAnchor),
+            splitController.view.trailingAnchor.constraint(equalTo: manuscript.pageContainer.trailingAnchor),
+            splitController.view.bottomAnchor.constraint(equalTo: manuscript.pageContainer.bottomAnchor),
         ])
         window?.contentViewController = root
         sidebarTable.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
@@ -283,29 +315,36 @@ final class MainWindowController: NSWindowController {
 
     private func makeSidebarController() -> NSViewController {
         let controller = NSViewController()
-        let background = WorkspaceSurface(WorkspaceStyle.canvas)
+        let background = WorkspaceSurface(TankobonPalette.surface)
+
+        // Solid-black 42x42 square manga seal "知"
+        let seal = NSView()
+        seal.wantsLayer = true
+        seal.layer?.backgroundColor = TankobonPalette.ink.cgColor
         let brand = NSTextField(labelWithString: "知")
-        brand.font = .systemFont(ofSize: 26, weight: .bold)
-        let caption = NSTextField(labelWithString: "工作台")
-        caption.font = .systemFont(ofSize: 11)
-        caption.textColor = WorkspaceStyle.muted
-        let identity = NSStackView(views: [brand, caption])
-        identity.orientation = .vertical; identity.alignment = .leading; identity.spacing = 5
-        background.addSubview(identity)
-        identity.translatesAutoresizingMaskIntoConstraints = false
+        brand.font = TankobonPalette.serifFont(size: 22, bold: true)
+        brand.textColor = .white
+        brand.alignment = .center
+        seal.addSubview(brand)
+        brand.translatesAutoresizingMaskIntoConstraints = false
+        background.addSubview(seal)
+        seal.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            identity.topAnchor.constraint(equalTo: background.topAnchor, constant: 20),
-            identity.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 22),
-            identity.trailingAnchor.constraint(lessThanOrEqualTo: background.trailingAnchor, constant: -12)
+            seal.topAnchor.constraint(equalTo: background.topAnchor, constant: 12),
+            seal.centerXAnchor.constraint(equalTo: background.centerXAnchor),
+            seal.widthAnchor.constraint(equalToConstant: 42),
+            seal.heightAnchor.constraint(equalToConstant: 42),
+            brand.centerXAnchor.constraint(equalTo: seal.centerXAnchor),
+            brand.centerYAnchor.constraint(equalTo: seal.centerYAnchor, constant: -1),
         ])
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("SidebarColumn"))
-        column.width = 60; column.minWidth = 60; column.maxWidth = 60
+        column.width = 58; column.minWidth = 58; column.maxWidth = 58
         sidebarTable.addTableColumn(column)
         sidebarTable.headerView = nil
         sidebarTable.backgroundColor = .clear
         sidebarTable.style = .plain
-        sidebarTable.intercellSpacing = NSSize(width: 0, height: 2)
+        sidebarTable.intercellSpacing = NSSize(width: 0, height: 6)
         sidebarTable.focusRingType = .none
         sidebarTable.dataSource = self
         sidebarTable.delegate = self
@@ -314,24 +353,26 @@ final class MainWindowController: NSWindowController {
         background.addSubview(scrollView)
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: identity.bottomAnchor, constant: 22),
-            scrollView.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 8),
-            scrollView.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -8),
-            scrollView.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -100),
+            scrollView.topAnchor.constraint(equalTo: seal.bottomAnchor, constant: 16),
+            scrollView.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 6),
+            scrollView.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -6),
+            scrollView.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -68),
         ])
-        WorkspaceStyle.button(automationButton, symbol: "bolt.horizontal.circle")
+
+        automationButton.title = "自动 B"
+        automationButton.font = .systemFont(ofSize: 10.5, weight: .bold)
+        WorkspaceStyle.button(automationButton)
         automationButton.retainsSelection = true
         automationButton.setAccessibilityLabel("自动化设置")
         automationButton.toolTip = "自动化设置 · 自动合 B"
         automationButton.target = self; automationButton.action = #selector(showAutomation)
-        let automationLabel = NSTextField(labelWithString: "自动化")
-        automationLabel.font = .systemFont(ofSize: 10); automationLabel.textColor = WorkspaceStyle.muted
-        for child in [automationButton, automationLabel] { background.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
+        background.addSubview(automationButton)
+        automationButton.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             automationButton.centerXAnchor.constraint(equalTo: background.centerXAnchor),
-            automationButton.bottomAnchor.constraint(equalTo: automationLabel.topAnchor, constant: -6),
-            automationLabel.centerXAnchor.constraint(equalTo: background.centerXAnchor),
-            automationLabel.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -22)
+            automationButton.widthAnchor.constraint(equalToConstant: 54),
+            automationButton.heightAnchor.constraint(equalToConstant: 30),
+            automationButton.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -14),
         ])
         controller.view = background
         return controller
@@ -339,27 +380,35 @@ final class MainWindowController: NSWindowController {
 
     private func makeMessageListController() -> NSViewController {
         let controller = NSViewController()
-        let container = WorkspaceSurface(WorkspaceStyle.canvas)
+        let container = WorkspaceSurface(TankobonPalette.paper)
 
-        listTitleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
-        listCountLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-        listCountLabel.textColor = .secondaryLabelColor
+        let headBand = WorkspaceSurface(TankobonPalette.surface)
+        let headRule = MangaInkRule()
+        let rightRule = MangaInkRule()
+
+        listTitleLabel.font = TankobonPalette.serifFont(size: 14, bold: true)
+        listCountLabel.font = TankobonPalette.serifFont(size: 11.5, bold: false)
+        listCountLabel.textColor = TankobonPalette.inkSoft
 
         sourcePicker.addItems(withTitles: ["全部消息", "未读消息", "飞书", "A 面变化", "Codex"])
         sourcePicker.target = self; sourcePicker.action = #selector(sourceChanged)
         sourcePicker.setAccessibilityLabel("消息来源筛选")
-        WorkspaceStyle.button(readButton, symbol: "checkmark")
+        sourceTabs.target = self; sourceTabs.action = #selector(sourceTabChanged(_:))
+        sourceTabs.setAccessibilityLabel("消息来源筛选")
+        readButton.title = "✓ 全部已读"
+        WorkspaceStyle.button(readButton)
         readButton.target = self; readButton.action = #selector(markAllRead)
-        let filterRow = NSStackView(views: [sourcePicker, NSView(), readButton]); filterRow.spacing = 8
-        let headerText = NSStackView(views: [filterRow, listCountLabel])
+        let filterRow = NSStackView(views: [listCountLabel, NSView(), readButton]); filterRow.spacing = 8; filterRow.alignment = .centerY
+        let headerText = NSStackView(views: [sourceTabs, filterRow])
         headerText.orientation = .vertical
         headerText.alignment = .leading
         headerText.spacing = 8
+        headBand.addSubview(headerText); headerText.translatesAutoresizingMaskIntoConstraints = false
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("MessageColumn"))
         messageTable.addTableColumn(column)
         messageTable.headerView = nil
-        messageTable.rowHeight = 88
+        messageTable.rowHeight = 112
         messageTable.backgroundColor = .clear
         messageTable.focusRingType = .none
         messageTable.intercellSpacing = .zero
@@ -367,33 +416,48 @@ final class MainWindowController: NSWindowController {
         messageTable.dataSource = self
         messageTable.delegate = self
         messageTable.target = self
-        messageTable.doubleAction = #selector(openSelectedEvent)
+        messageTable.doubleAction = #selector(openSelectedEvent(_:))
 
         let scrollView = makeScrollView(for: messageTable)
-        emptyListLabel.font = .systemFont(ofSize: 15)
-        emptyListLabel.textColor = .secondaryLabelColor
+        emptyListLabel.font = TankobonPalette.serifFont(size: 14, bold: false)
+        emptyListLabel.textColor = TankobonPalette.inkSoft
         emptyListLabel.alignment = .center
 
         loadMoreButton.bezelStyle = .inline
         loadMoreButton.target = self
         loadMoreButton.action = #selector(loadMore)
 
-        [headerText, scrollView, emptyListLabel, loadMoreButton].forEach {
+        [headBand, headRule, rightRule, scrollView, emptyListLabel, loadMoreButton].forEach {
             container.addSubview($0)
             $0.translatesAutoresizingMaskIntoConstraints = false
         }
         NSLayoutConstraint.activate([
-            headerText.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
-            headerText.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 22),
-            headerText.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -18),
+            headBand.topAnchor.constraint(equalTo: container.topAnchor),
+            headBand.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            headBand.trailingAnchor.constraint(equalTo: rightRule.leadingAnchor),
+            headerText.topAnchor.constraint(equalTo: headBand.topAnchor, constant: 12),
+            headerText.leadingAnchor.constraint(equalTo: headBand.leadingAnchor, constant: 14),
+            headerText.trailingAnchor.constraint(equalTo: headBand.trailingAnchor, constant: -14),
+            headerText.bottomAnchor.constraint(equalTo: headBand.bottomAnchor, constant: -10),
             filterRow.widthAnchor.constraint(equalTo: headerText.widthAnchor),
-            scrollView.topAnchor.constraint(equalTo: headerText.bottomAnchor, constant: 20),
+
+            headRule.topAnchor.constraint(equalTo: headBand.bottomAnchor),
+            headRule.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            headRule.trailingAnchor.constraint(equalTo: rightRule.leadingAnchor),
+            headRule.heightAnchor.constraint(equalToConstant: 1.5),
+
+            rightRule.topAnchor.constraint(equalTo: container.topAnchor),
+            rightRule.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            rightRule.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            rightRule.widthAnchor.constraint(equalToConstant: 2),
+
+            scrollView.topAnchor.constraint(equalTo: headRule.bottomAnchor, constant: 8),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
-            scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -4),
-            scrollView.bottomAnchor.constraint(equalTo: loadMoreButton.topAnchor, constant: -6),
+            scrollView.trailingAnchor.constraint(equalTo: rightRule.leadingAnchor, constant: -8),
+            scrollView.bottomAnchor.constraint(equalTo: loadMoreButton.topAnchor, constant: -4),
             emptyListLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             emptyListLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
-            loadMoreButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            loadMoreButton.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             loadMoreButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -8),
             loadMoreButton.heightAnchor.constraint(equalToConstant: 24),
         ])
@@ -403,31 +467,54 @@ final class MainWindowController: NSWindowController {
 
     private func makeDetailController() -> NSViewController {
         let controller = NSViewController()
-        let container = WorkspaceSurface(WorkspaceStyle.canvas)
+        let container = WorkspaceSurface(TankobonPalette.surface)
 
-        detailPlaceholder.font = .systemFont(ofSize: 15)
-        detailPlaceholder.textColor = WorkspaceStyle.muted
+        detailPlaceholder.font = TankobonPalette.serifFont(size: 14, bold: false)
+        detailPlaceholder.textColor = TankobonPalette.inkSoft
 
-        detailSourceLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        detailSourceLabel.textColor = WorkspaceStyle.muted
-        detailTitleLabel.font = .systemFont(ofSize: 30, weight: .heavy)
+        let headerBox = MangaDetailHeaderBox()
+        detailSourceLabel.font = TankobonPalette.serifFont(size: 11, bold: true)
+        detailSourceLabel.textColor = TankobonPalette.inkSoft
+        detailTitleLabel.font = TankobonPalette.serifFont(size: 20, bold: true)
+        detailTitleLabel.textColor = TankobonPalette.ink
         detailTitleLabel.maximumNumberOfLines = 0
         detailTitleLabel.cell?.wraps = true; detailTitleLabel.cell?.isScrollable = false
         detailTitleLabel.isSelectable = true
         detailTitleLabel.setContentCompressionResistancePriority(.required, for: .vertical)
-        detailMetaLabel.font = .systemFont(ofSize: 11); detailMetaLabel.textColor = WorkspaceStyle.muted
+        detailMetaLabel.font = .systemFont(ofSize: 11); detailMetaLabel.textColor = TankobonPalette.inkSoft
+
+        let headStack = NSStackView(views: [detailSourceLabel, detailTitleLabel, detailMetaLabel])
+        headStack.orientation = .vertical; headStack.alignment = .leading; headStack.spacing = 6
+        headerBox.addSubview(headStack); headStack.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            headStack.topAnchor.constraint(equalTo: headerBox.topAnchor, constant: 14),
+            headStack.leadingAnchor.constraint(equalTo: headerBox.leadingAnchor, constant: 18),
+            headStack.trailingAnchor.constraint(equalTo: headerBox.trailingAnchor, constant: -16),
+            headStack.bottomAnchor.constraint(equalTo: headerBox.bottomAnchor, constant: -14),
+        ])
+
+        WorkspaceStyle.button(detailOpenButton, primary: true, symbol: "arrow.up.right")
+        detailOpenButton.target = self; detailOpenButton.action = #selector(openSelectedEvent(_:))
+        let actionBar = NSStackView(views: [detailOpenButton, NSView()])
+        actionBar.orientation = .horizontal
+
+        let bodyBox = MangaCaptionBoxView()
         detailBodyTextView.isEditable = false; detailBodyTextView.isSelectable = true
         detailBodyTextView.allowsEditingTextAttributes = true
         detailBodyTextView.setContentCompressionResistancePriority(.required, for: .vertical)
-        let page = WorkspaceReadingPage()
-        for child in [detailSourceLabel, detailTitleLabel, detailMetaLabel, detailBodyTextView] { page.add(child) }
-        WorkspaceStyle.button(detailOpenButton, symbol: "arrow.up.right")
-        detailOpenButton.target = self; detailOpenButton.action = #selector(openSelectedEvent)
-        for child in [page, detailOpenButton] { detailContent.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
+        bodyBox.addSubview(detailBodyTextView); detailBodyTextView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            detailOpenButton.topAnchor.constraint(equalTo: detailContent.topAnchor, constant: 14),
-            detailOpenButton.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor, constant: -20),
-            page.topAnchor.constraint(equalTo: detailOpenButton.bottomAnchor, constant: 2),
+            detailBodyTextView.topAnchor.constraint(equalTo: bodyBox.topAnchor, constant: 16),
+            detailBodyTextView.leadingAnchor.constraint(equalTo: bodyBox.leadingAnchor, constant: 18),
+            detailBodyTextView.trailingAnchor.constraint(equalTo: bodyBox.trailingAnchor, constant: -18),
+            detailBodyTextView.bottomAnchor.constraint(equalTo: bodyBox.bottomAnchor, constant: -16),
+        ])
+
+        let page = WorkspaceReadingPage()
+        for child in [headerBox, actionBar, bodyBox] { page.add(child) }
+        detailContent.addSubview(page); page.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            page.topAnchor.constraint(equalTo: detailContent.topAnchor),
             page.leadingAnchor.constraint(equalTo: detailContent.leadingAnchor),
             page.trailingAnchor.constraint(equalTo: detailContent.trailingAnchor),
             page.bottomAnchor.constraint(equalTo: detailContent.bottomAnchor)
@@ -463,7 +550,7 @@ final class MainWindowController: NSWindowController {
         let header = WorkspaceWindowHeader()
         header.identifier = .init("workspace-header")
         let windowControls = NSStackView()
-        windowControls.spacing = 8
+        windowControls.spacing = 7
         let actions: [(String, Selector, String)] = [
             ("xmark", #selector(NSWindow.performClose(_:)), "关闭窗口"),
             ("minus", #selector(NSWindow.performMiniaturize(_:)), "最小化窗口"),
@@ -475,39 +562,50 @@ final class MainWindowController: NSWindowController {
             button.toolTip = label
             button.setAccessibilityLabel(label)
             windowControls.addArrangedSubview(button)
-            button.widthAnchor.constraint(equalToConstant: 14).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 14).isActive = true
+            button.widthAnchor.constraint(equalToConstant: 12).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 12).isActive = true
         }
-        let caption = NSTextField(labelWithString: "工作台")
-        caption.font = .systemFont(ofSize: 13, weight: .semibold)
-        caption.textColor = WorkspaceStyle.muted
-        let shell = MangaPanelSurface()
+        let bar = MangaInkRule()
+        chapterTitleLabel.font = TankobonPalette.serifFont(size: 14, bold: true)
+        chapterTitleLabel.textColor = TankobonPalette.ink
+
+        let shell = NSView()
+        shell.wantsLayer = true
+        shell.layer?.backgroundColor = TankobonPalette.paper.cgColor
+        shell.layer?.borderColor = TankobonPalette.ink.cgColor
+        shell.layer?.borderWidth = 1.5
         shell.identifier = .init("workspace-search")
         let icon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)!)
-        icon.contentTintColor = WorkspaceStyle.muted
+        icon.contentTintColor = TankobonPalette.inkSoft
         shell.addSubview(icon); shell.addSubview(searchField)
+
         let refresh = WorkspaceButton(title: "刷新", target: self, action: #selector(refreshNow(_:)))
         refresh.setButtonType(.momentaryPushIn)
         WorkspaceStyle.button(refresh, symbol: "arrow.clockwise")
         refresh.setAccessibilityLabel("立即刷新"); refresh.toolTip = "立即刷新一次消息与任务"
-        for view in [windowControls, caption, shell, refresh] { header.addSubview(view) }
-        for view in [windowControls, caption, shell, icon, searchField, refresh] { view.translatesAutoresizingMaskIntoConstraints = false }
+
+        for view in [windowControls, bar, chapterTitleLabel, shell, refresh] { header.addSubview(view) }
+        for view in [windowControls, bar, chapterTitleLabel, shell, icon, searchField, refresh] { view.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            windowControls.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 20),
+            windowControls.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 16),
             windowControls.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            caption.leadingAnchor.constraint(equalTo: windowControls.trailingAnchor, constant: 20),
-            caption.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            shell.leadingAnchor.constraint(greaterThanOrEqualTo: caption.trailingAnchor, constant: 24),
-            shell.trailingAnchor.constraint(equalTo: refresh.leadingAnchor, constant: -12),
+            bar.leadingAnchor.constraint(equalTo: windowControls.trailingAnchor, constant: 16),
+            bar.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            bar.widthAnchor.constraint(equalToConstant: 4),
+            bar.heightAnchor.constraint(equalToConstant: 16),
+            chapterTitleLabel.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: 10),
+            chapterTitleLabel.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            shell.leadingAnchor.constraint(greaterThanOrEqualTo: chapterTitleLabel.trailingAnchor, constant: 20),
+            shell.trailingAnchor.constraint(equalTo: refresh.leadingAnchor, constant: -10),
             shell.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            shell.widthAnchor.constraint(equalToConstant: 290), shell.heightAnchor.constraint(equalToConstant: 36),
-            refresh.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -20),
-            refresh.centerYAnchor.constraint(equalTo: header.centerYAnchor), refresh.heightAnchor.constraint(equalToConstant: 36),
-            icon.leadingAnchor.constraint(equalTo: shell.leadingAnchor, constant: 13),
+            shell.widthAnchor.constraint(equalToConstant: 270), shell.heightAnchor.constraint(equalToConstant: 30),
+            refresh.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -18),
+            refresh.centerYAnchor.constraint(equalTo: header.centerYAnchor), refresh.heightAnchor.constraint(equalToConstant: 30),
+            icon.leadingAnchor.constraint(equalTo: shell.leadingAnchor, constant: 10),
             icon.centerYAnchor.constraint(equalTo: shell.centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 14), icon.heightAnchor.constraint(equalToConstant: 14),
-            searchField.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 9),
-            searchField.trailingAnchor.constraint(equalTo: shell.trailingAnchor, constant: -14),
+            icon.widthAnchor.constraint(equalToConstant: 13), icon.heightAnchor.constraint(equalToConstant: 13),
+            searchField.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
+            searchField.trailingAnchor.constraint(equalTo: shell.trailingAnchor, constant: -10),
             searchField.centerYAnchor.constraint(equalTo: shell.centerYAnchor)
         ])
         return header
@@ -581,6 +679,7 @@ final class MainWindowController: NSWindowController {
         case .source(.codex): sourcePicker.selectItem(at: 4)
         case .todoHistory, .taskProgress: break
         }
+        if sourceTabs.selectedSegment != sourcePicker.indexOfSelectedItem { sourceTabs.selectedSegment = sourcePicker.indexOfSelectedItem }
         updateSourceHints()
         let scopedUnread: Int
         if case let .source(source) = selectedScope { scopedUnread = sourceUnreadCounts[source] ?? 0; readButton.toolTip = "将" + sourceTitle(source) + "的全部消息标为已读" }
@@ -597,6 +696,11 @@ final class MainWindowController: NSWindowController {
         if let eventID, let row = events.firstIndex(where: { $0.id == eventID }) {
             messageTable.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
             messageTable.scrollRowToVisible(row)
+        } else if !events.isEmpty {
+            // Like a manga page, never leave the reading panel blank: open the newest message without marking it read.
+            suppressAutoRead = true
+            messageTable.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+            suppressAutoRead = false
         } else {
             selectedEventID = nil
             messageTable.deselectAll(nil)
@@ -676,6 +780,12 @@ final class MainWindowController: NSWindowController {
         readButton.isEnabled = unread > 0
     }
 
+    @objc private func sourceTabChanged(_ sender: WorkspaceSegmentedControl) {
+        SakugaFX.shared.tabLand(on: sender, direction: 1)
+        sourcePicker.selectItem(at: max(0, sender.selectedSegment))
+        sourceChanged()
+    }
+
     @objc private func sourceChanged() {
         switch sourcePicker.indexOfSelectedItem {
         case 1: selectedScope = .unread
@@ -689,31 +799,32 @@ final class MainWindowController: NSWindowController {
     }
 
     @objc private func showAutomation() {
-        if automationPopover.isShown { automationPopover.performClose(nil); return }
-        let controller = NSViewController()
         let heading = NSTextField(labelWithString: "自动化")
-        heading.font = .systemFont(ofSize: 18, weight: .semibold)
+        heading.font = TankobonPalette.serifFont(size: 16, bold: true)
+        let rule = MangaInkRule()
         let hint = NSTextField(wrappingLabelWithString: "控制后续合 B 任务的自动预检。关闭后，已开始的预检仍会继续。")
-        hint.font = .systemFont(ofSize: 12); hint.textColor = WorkspaceStyle.muted
+        hint.font = .systemFont(ofSize: 12); hint.textColor = TankobonPalette.inkSoft
         WorkspaceStyle.button(mergeBButton, symbol: "bolt.horizontal.circle")
         mergeBButton.retainsSelection = true
         mergeBButton.target = self; mergeBButton.action = #selector(toggleMergeB)
-        let stack = NSStackView(views: [heading, hint, mergeBButton])
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 16
-        let panel = WorkspaceSurface(WorkspaceStyle.surface)
+        let stack = NSStackView(views: [heading, rule, hint, mergeBButton])
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12
+        let panel = NSView()
         panel.addSubview(stack); stack.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 22), stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -22),
-            stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 22), stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -22),
-            panel.widthAnchor.constraint(equalToConstant: 300)
+            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 18), stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -18),
+            stack.topAnchor.constraint(equalTo: panel.topAnchor, constant: 16), stack.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -18),
+            rule.widthAnchor.constraint(equalTo: stack.widthAnchor), rule.heightAnchor.constraint(equalToConstant: 2),
+            hint.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            panel.widthAnchor.constraint(equalToConstant: 280)
         ])
-        controller.view = panel
-        automationPopover.behavior = .transient; automationPopover.contentViewController = controller
-        automationPopover.show(relativeTo: automationButton.bounds, of: automationButton, preferredEdge: .maxX)
+        SakugaFX.shared.popoverPop(on: automationButton)
+        MangaFloatingPanel.show(panel, anchoredTo: automationButton, edge: .right)
     }
 
     @objc private func refreshNow(_ sender: NSButton) {
         sender.state = .off
+        SakugaFX.shared.spin(on: sender)
         onRefresh?()
         reload()
     }
@@ -723,13 +834,15 @@ final class MainWindowController: NSWindowController {
         do {
             if case let .source(source) = selectedScope { try store.markAllRead(source: source) }
             else { try store.markAllRead() }
+            SakugaFX.shared.sparkleSweep(on: readButton)
             reload()
             onReadStateChanged?()
         } catch { NSAlert(error: error).beginSheetModal(for: window!) }
     }
 
-    @objc private func openSelectedEvent() {
+    @objc private func openSelectedEvent(_ sender: Any?) {
         guard let event = events.first(where: { $0.id == selectedEventID }) else { return }
+        if let button = sender as? NSButton { SakugaFX.shared.forward(on: button) }
         EventOpener.open(event)
     }
 }
@@ -740,8 +853,8 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        guard tableView === sidebarTable else { return 88 }
-        return 68
+        guard tableView === sidebarTable else { return 112 }
+        return 50
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -759,9 +872,8 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
             selectedEventID = nil
             reloadMessages()
             if changed && selectedScope == .taskProgress { progressView.showOverview(restoreFocus: false) }
-            if changed, let row = sidebarTable.rowView(atRow: sidebarTable.selectedRow, makeIfNecessary: false),
-               let cell = row.view(atColumn: 0) as? NSTableCellView, let icon = cell.imageView {
-                WorkspaceMangaStyle.react(on: icon)
+            if changed, let row = sidebarTable.rowView(atRow: sidebarTable.selectedRow, makeIfNecessary: false) {
+                SakugaFX.shared.navSmear(on: row)
             }
             return
         }
@@ -771,10 +883,13 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
             showDetail(nil)
             return
         }
+        if let rowView = messageTable.rowView(atRow: tableView.selectedRow, makeIfNecessary: false) {
+            SakugaFX.shared.panelFocus(on: rowView)
+        }
         let event = events[tableView.selectedRow]
         selectedEventID = event.id
         showDetail(event)
-        guard event.readAt == nil else { return }
+        guard event.readAt == nil, !suppressAutoRead else { return }
         let readAt = Date()
         do {
             try store.markRead(id: event.id, at: readAt)
@@ -795,25 +910,35 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
         let cell = NSTableCellView()
         cell.toolTip = item.title
         if case let .source(source) = item.scope { cell.toolTip = item.title + " · " + (statuses[source] ?? "") }
-        let icon = CenteredNavigationIcon(image: NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.title) ?? NSImage())
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        icon.contentTintColor = .labelColor
-        icon.symbolConfiguration = .init(pointSize: 18, weight: .medium)
-        icon.identifier = .init("navigation-icon")
-        let amount = count(for: item.scope)
-        let badge = WorkspaceSurface(WorkspaceStyle.accent)
-        badge.layer?.cornerRadius = 3
+        let selected = sidebarTable.selectedRow == row
+        let num = NSTextField(labelWithString: String(format: "%02d", row + 1))
+        num.font = TankobonPalette.serifFont(size: 9.5, bold: false)
+        num.textColor = selected ? NSColor(calibratedWhite: 0.8, alpha: 1) : TankobonPalette.inkSoft
+        num.alignment = .center
+
+        let label = NSTextField(labelWithString: item.title)
+        label.font = .systemFont(ofSize: 11.5, weight: .bold)
+        label.textColor = selected ? .white : TankobonPalette.ink
+        label.alignment = .center
+
+        let badge = NSTextField(labelWithString: unreadCount > 0 ? " \(unreadCount) " : "")
+        badge.font = .systemFont(ofSize: 9, weight: .bold)
+        badge.wantsLayer = true
+        badge.layer?.backgroundColor = (selected ? NSColor.white : TankobonPalette.ink).cgColor
+        badge.textColor = selected ? TankobonPalette.ink : .white
         badge.isHidden = item.scope.isTaskWorkspace || unreadCount == 0
+
+        let amount = count(for: item.scope)
         cell.setAccessibilityLabel(item.title + "，" + String(amount))
-        let label = WorkspaceStyle.label(item.title, size: 9, weight: .semibold)
-        cell.imageView = icon
-        for child in [icon, badge, label] { cell.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
+        cell.textField = label
+        for child in [num, label, badge] { cell.addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            icon.centerXAnchor.constraint(equalTo: cell.centerXAnchor), icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor, constant: -6),
-            label.centerXAnchor.constraint(equalTo: cell.centerXAnchor), label.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 2),
-            icon.widthAnchor.constraint(equalToConstant: 22), icon.heightAnchor.constraint(equalToConstant: 22),
-            badge.centerXAnchor.constraint(equalTo: cell.centerXAnchor, constant: 15), badge.centerYAnchor.constraint(equalTo: icon.centerYAnchor, constant: -9),
-            badge.widthAnchor.constraint(equalToConstant: 6), badge.heightAnchor.constraint(equalToConstant: 6)
+            num.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
+            num.topAnchor.constraint(equalTo: cell.topAnchor, constant: 9),
+            label.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
+            label.topAnchor.constraint(equalTo: num.bottomAnchor, constant: 3),
+            badge.topAnchor.constraint(equalTo: cell.topAnchor, constant: 3),
+            badge.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -3),
         ])
         return cell
     }
@@ -825,42 +950,39 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
 
     private func messageCell(event: AppEvent) -> NSView {
         let cell = NSTableCellView()
-        let unreadDot = WorkspaceSurface(event.readAt == nil ? WorkspaceStyle.accent : .clear)
-        let title = NSTextField(labelWithString: event.title)
-        let preview = NSTextField(labelWithString: WorkspaceStyle.previewText(event.body))
-        let source = NSTextField(labelWithString: sourceTitle(event.source))
+        let srcPrefix = event.readAt == nil ? "● " : ""
+        let source = NSTextField(labelWithString: "\(srcPrefix)\(sourceTitle(event.source)) · \(event.category)")
         let time = NSTextField(labelWithString: relativeDateFormatter.localizedString(for: event.createdAt, relativeTo: Date()))
-        unreadDot.wantsLayer = true
-        unreadDot.layer?.cornerRadius = 3
-        title.font = .systemFont(ofSize: 14, weight: event.readAt == nil ? .semibold : .medium)
-        title.lineBreakMode = .byTruncatingTail
-        preview.font = .systemFont(ofSize: 12)
-        preview.textColor = WorkspaceStyle.muted
-        preview.lineBreakMode = .byTruncatingTail
-        source.font = .systemFont(ofSize: 10, weight: .medium)
-        source.textColor = WorkspaceStyle.muted
-        time.font = .systemFont(ofSize: 10)
-        time.textColor = WorkspaceStyle.muted
+        let title = NSTextField(labelWithString: event.title)
+        let preview = NSTextField(wrappingLabelWithString: WorkspaceStyle.previewText(event.body))
+        source.font = .systemFont(ofSize: 10.5, weight: .semibold)
+        source.textColor = TankobonPalette.inkSoft
+        time.font = .systemFont(ofSize: 10.5)
+        time.textColor = TankobonPalette.inkSoft
         time.alignment = .right
-        for view in [unreadDot, title, preview, source, time] {
+        title.font = .systemFont(ofSize: 13.5, weight: event.readAt == nil ? .bold : .semibold)
+        title.textColor = TankobonPalette.ink
+        title.lineBreakMode = .byTruncatingTail
+        preview.font = .systemFont(ofSize: 11.5)
+        preview.textColor = TankobonPalette.inkSoft
+        preview.maximumNumberOfLines = 2
+        preview.cell?.truncatesLastVisibleLine = true
+        preview.lineBreakMode = .byTruncatingTail
+        for view in [source, time, title, preview] {
             cell.addSubview(view); view.translatesAutoresizingMaskIntoConstraints = false
         }
         NSLayoutConstraint.activate([
-            unreadDot.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 14),
-            unreadDot.centerYAnchor.constraint(equalTo: title.centerYAnchor),
-            unreadDot.widthAnchor.constraint(equalToConstant: 6),
-            unreadDot.heightAnchor.constraint(equalToConstant: 6),
-            title.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 28),
-            title.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -18),
-            title.topAnchor.constraint(equalTo: source.bottomAnchor, constant: 6),
-            preview.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-            preview.trailingAnchor.constraint(equalTo: title.trailingAnchor),
-            preview.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 5),
-            source.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            source.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 18),
             source.topAnchor.constraint(equalTo: cell.topAnchor, constant: 16),
-            time.trailingAnchor.constraint(equalTo: title.trailingAnchor),
+            time.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -18),
             time.centerYAnchor.constraint(equalTo: source.centerYAnchor),
-            source.trailingAnchor.constraint(lessThanOrEqualTo: time.leadingAnchor, constant: -8)
+            source.trailingAnchor.constraint(lessThanOrEqualTo: time.leadingAnchor, constant: -8),
+            title.leadingAnchor.constraint(equalTo: source.leadingAnchor),
+            title.trailingAnchor.constraint(equalTo: time.trailingAnchor),
+            title.topAnchor.constraint(equalTo: source.bottomAnchor, constant: 6),
+            preview.leadingAnchor.constraint(equalTo: source.leadingAnchor),
+            preview.trailingAnchor.constraint(equalTo: time.trailingAnchor),
+            preview.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 5),
         ])
         return cell
     }
@@ -868,6 +990,7 @@ extension MainWindowController: NSTableViewDataSource, NSTableViewDelegate {
 
 extension MainWindowController: NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
+        SakugaFX.shared.inputDust(on: searchField)
         if selectedScope == .taskProgress { progressView.showOverview(restoreFocus: false) }
         loadedLimit = pageSize
         selectedEventID = nil
@@ -879,7 +1002,7 @@ private final class WorkspaceWindowHeader: NSView {
     override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = WorkspaceStyle.canvas.cgColor }
+    override func updateLayer() { layer?.backgroundColor = TankobonPalette.surface.cgColor }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override var mouseDownCanMoveWindow: Bool { true }
     override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
@@ -949,33 +1072,38 @@ private final class CenteredNavigationIcon: NSImageView {
 
 private final class WorkspaceNavigationRow: NSTableRowView {
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
-    override var isSelected: Bool { didSet { updateIcon(); needsDisplay = true } }
-    override func didAddSubview(_ subview: NSView) { super.didAddSubview(subview); updateIcon() }
-    override func drawBackground(in dirtyRect: NSRect) { drawTile() }
-    override func drawSelection(in dirtyRect: NSRect) {}
-    private func drawTile() {
-        let tile = NSRect(x: bounds.midX - 24, y: bounds.midY - 23, width: 48, height: 46)
-        MangaPanel.draw(in: self, rect: tile, fill: isSelected ? WorkspaceStyle.selection : WorkspaceStyle.surface,
-                        emphasized: isSelected, lineWidth: 1.2)
-    }
-    private func updateIcon() {
-        func tint(_ view: NSView) {
-            if let icon = view as? NSImageView { icon.contentTintColor = isSelected ? WorkspaceStyle.accent : .labelColor }
-            view.subviews.forEach(tint)
+    override var isSelected: Bool { didSet { needsDisplay = true; updateColors() } }
+    override func didAddSubview(_ subview: NSView) { super.didAddSubview(subview); updateColors() }
+    override func drawBackground(in dirtyRect: NSRect) {
+        let tile = bounds.insetBy(dx: 3, dy: 2)
+        if isSelected {
+            TankobonPalette.ink.setFill()
+            NSBezierPath(rect: tile).fill()
         }
-        subviews.forEach(tint)
+    }
+    override func drawSelection(in dirtyRect: NSRect) {}
+    private func updateColors() {
+        guard numberOfColumns > 0, let cell = view(atColumn: 0) as? NSTableCellView else { return }
+        for sub in cell.subviews {
+            guard let tf = sub as? NSTextField else { continue }
+            if tf === cell.textField {
+                tf.textColor = isSelected ? .white : TankobonPalette.ink
+            } else if tf.font?.pointSize ?? 0 >= 9.4 {
+                tf.textColor = isSelected ? NSColor(calibratedWhite: 0.8, alpha: 1) : TankobonPalette.inkSoft
+            }
+        }
     }
 }
 
 
 private final class WorkspaceMessagePanel: NSTableRowView {
-    private let edges: MangaPanelEdges
+    private let row: Int
+    private let count: Int
     private let unread: Bool
 
     init(row: Int, count: Int, unread: Bool) {
-        func cut(after index: Int) -> CGFloat { index.isMultiple(of: 2) ? 4 : -4 }
-        edges = .init(top: row > 0 ? cut(after: row - 1) : 0,
-                      bottom: row + 1 < count ? cut(after: row) : 0)
+        self.row = row
+        self.count = count
         self.unread = unread
         super.init(frame: .zero)
     }
@@ -984,8 +1112,12 @@ private final class WorkspaceMessagePanel: NSTableRowView {
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
     override func drawSelection(in dirtyRect: NSRect) {}
     override func drawBackground(in dirtyRect: NSRect) {
-        MangaPanel.draw(in: self, rect: bounds.insetBy(dx: 6, dy: 7), edges: edges,
-                        fill: isSelected ? WorkspaceStyle.selection : WorkspaceStyle.surface,
-                        texture: unread ? .screen : .plain, emphasized: isSelected, lineWidth: 1.4)
+        MangaKomaRenderer.draw(
+            in: self,
+            bounds: bounds.insetBy(dx: 6, dy: 2),
+            kind: .stack(index: row, count: count),
+            tone: unread ? .dots : .plain,
+            selected: isSelected
+        )
     }
 }
