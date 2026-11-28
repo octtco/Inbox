@@ -481,6 +481,7 @@ final class MainWindowController: NSWindowController {
         detailTitleLabel.cell?.wraps = true; detailTitleLabel.cell?.isScrollable = false
         detailTitleLabel.isSelectable = true
         detailTitleLabel.setContentCompressionResistancePriority(.required, for: .vertical)
+        detailTitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detailMetaLabel.font = .systemFont(ofSize: 11); detailMetaLabel.textColor = TankobonPalette.inkSoft
 
         let headStack = NSStackView(views: [detailSourceLabel, detailTitleLabel, detailMetaLabel])
@@ -491,6 +492,7 @@ final class MainWindowController: NSWindowController {
             headStack.leadingAnchor.constraint(equalTo: headerBox.leadingAnchor, constant: 18),
             headStack.trailingAnchor.constraint(equalTo: headerBox.trailingAnchor, constant: -16),
             headStack.bottomAnchor.constraint(equalTo: headerBox.bottomAnchor, constant: -14),
+            detailTitleLabel.widthAnchor.constraint(equalTo: headStack.widthAnchor),
         ])
 
         WorkspaceStyle.button(detailOpenButton, primary: true, symbol: "arrow.up.right")
@@ -502,6 +504,7 @@ final class MainWindowController: NSWindowController {
         detailBodyTextView.isEditable = false; detailBodyTextView.isSelectable = true
         detailBodyTextView.allowsEditingTextAttributes = true
         detailBodyTextView.setContentCompressionResistancePriority(.required, for: .vertical)
+        detailBodyTextView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         bodyBox.addSubview(detailBodyTextView); detailBodyTextView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             detailBodyTextView.topAnchor.constraint(equalTo: bodyBox.topAnchor, constant: 16),

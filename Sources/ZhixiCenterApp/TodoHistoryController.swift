@@ -102,8 +102,10 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         detailTitle.lineBreakMode = .byWordWrapping
         detailTitle.cell?.wraps = true; detailTitle.cell?.isScrollable = false
         detailTitle.setContentCompressionResistancePriority(.required, for: .vertical)
+        detailTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detailStatus.font = TankobonPalette.serifFont(size: 11, bold: true)
         detailStatus.textColor = TankobonPalette.inkSoft
+        detailStatus.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detailScroll.identifier = .init("todo-detail-scroll")
         sections.orientation = .vertical; sections.alignment = .leading; sections.spacing = 12
         readingPage.wantsLayer = true
@@ -118,6 +120,7 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
             headerStack.leadingAnchor.constraint(equalTo: detailHeaderBox.leadingAnchor, constant: 18),
             headerStack.trailingAnchor.constraint(equalTo: detailHeaderBox.trailingAnchor, constant: -14),
             headerStack.bottomAnchor.constraint(equalTo: detailHeaderBox.bottomAnchor, constant: -13),
+            detailTitle.widthAnchor.constraint(equalTo: headerStack.widthAnchor),
         ])
         readingPage.add(detailHeaderBox)
         executionSummary.isHidden = true
@@ -159,7 +162,9 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         ])
         let split = NSSplitViewController(); split.splitView.isVertical = true; split.splitView.dividerStyle = .thin
         let leftItem = NSSplitViewItem(viewController: list); leftItem.minimumThickness = 460
-        let rightItem = NSSplitViewItem(viewController: right); rightItem.minimumThickness = 370; rightItem.maximumThickness = 460
+        leftItem.holdingPriority = .defaultLow
+        let rightItem = NSSplitViewItem(viewController: right); rightItem.minimumThickness = 410; rightItem.maximumThickness = 460
+        rightItem.holdingPriority = .defaultHigh
         split.addSplitViewItem(leftItem); split.addSplitViewItem(rightItem); addChild(split)
         for child in [header, split.view] {
             view.addSubview(child)
@@ -928,12 +933,14 @@ private final class TaskDetailSection: NSStackView {
         if let preview {
             summary.stringValue = preview; summary.font = .systemFont(ofSize: 13)
             summary.textColor = TankobonPalette.inkSoft; summary.maximumNumberOfLines = 3
+            summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             addArrangedSubview(summary); summary.widthAnchor.constraint(equalTo: widthAnchor, constant: -32).isActive = true
         }
         body.identifier = .init("section-body-" + title)
         body.allowsEditingTextAttributes = true
         body.isSelectable = true; body.maximumNumberOfLines = 0
         body.setContentCompressionResistancePriority(.required, for: .vertical)
+        body.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         addArrangedSubview(body)
         body.widthAnchor.constraint(equalTo: widthAnchor, constant: -32).isActive = true
         applyExpansion()
