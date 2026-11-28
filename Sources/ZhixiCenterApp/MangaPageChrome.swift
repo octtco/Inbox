@@ -216,6 +216,12 @@ final class MangaInkRule: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 
+/// Draggable NSSplitView whose 2pt divider IS the crisp black manga ink line.
+final class MangaSplitView: NSSplitView {
+    override var dividerThickness: CGFloat { 2 }
+    override var dividerColor: NSColor { TankobonPalette.ink }
+}
+
 /// Outer Japanese manga manuscript sheet (漫画原稿用紙) with corner crop marks (トンボ),
 /// crisp 2pt inner page frame (内枠), and folio footer.
 final class MangaManuscriptSheetView: NSView {

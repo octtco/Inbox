@@ -93,7 +93,6 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
             emptyLabel.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -48)
         ])
         let right = NSViewController(); right.view = WorkspaceSurface(TankobonPalette.surface)
-        let detailDivider = MangaInkRule()
         let detailHeaderBox = MangaDetailHeaderBox()
         detailTitle.identifier = .init("todo-detail-title")
         detailTitle.font = TankobonPalette.serifFont(size: 20, bold: true)
@@ -147,23 +146,25 @@ final class TodoHistoryController: NSViewController, NSCollectionViewDataSource,
         WorkspaceStyle.button(openProgressButton)
         progressEntry.isHidden = true
         readingPage.add(actionRow); readingPage.add(sections)
-        right.view.addSubview(detailDivider); right.view.addSubview(readingPage)
-        detailDivider.translatesAutoresizingMaskIntoConstraints = false
+        right.view.addSubview(readingPage)
         readingPage.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            detailDivider.topAnchor.constraint(equalTo: right.view.topAnchor),
-            detailDivider.leadingAnchor.constraint(equalTo: right.view.leadingAnchor),
-            detailDivider.bottomAnchor.constraint(equalTo: right.view.bottomAnchor),
-            detailDivider.widthAnchor.constraint(equalToConstant: 2),
             readingPage.topAnchor.constraint(equalTo: right.view.topAnchor),
-            readingPage.leadingAnchor.constraint(equalTo: detailDivider.trailingAnchor),
+            readingPage.leadingAnchor.constraint(equalTo: right.view.leadingAnchor),
             readingPage.trailingAnchor.constraint(equalTo: right.view.trailingAnchor),
             readingPage.bottomAnchor.constraint(equalTo: right.view.bottomAnchor)
         ])
-        let split = NSSplitViewController(); split.splitView.isVertical = true; split.splitView.dividerStyle = .thin
-        let leftItem = NSSplitViewItem(viewController: list); leftItem.minimumThickness = 460
+        let split = NSSplitViewController()
+        let mangaSplit = MangaSplitView()
+        mangaSplit.isVertical = true
+        mangaSplit.autosaveName = "ZhixiCenterTodoBoardSplitView"
+        split.splitView = mangaSplit
+        let leftItem = NSSplitViewItem(viewController: list)
+        leftItem.minimumThickness = 320
         leftItem.holdingPriority = .defaultLow
-        let rightItem = NSSplitViewItem(viewController: right); rightItem.minimumThickness = 410; rightItem.maximumThickness = 460
+        let rightItem = NSSplitViewItem(viewController: right)
+        rightItem.minimumThickness = 320
+        rightItem.maximumThickness = NSSplitViewItem.unspecifiedDimension
         rightItem.holdingPriority = .defaultHigh
         split.addSplitViewItem(leftItem); split.addSplitViewItem(rightItem); addChild(split)
         for child in [header, split.view] {

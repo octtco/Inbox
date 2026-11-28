@@ -247,18 +247,19 @@ final class MainWindowController: NSWindowController {
 
     private func configureContent() {
         let splitController = NSSplitViewController(); contentSplit=splitController
-        splitController.splitView.isVertical = true
-        splitController.splitView.dividerStyle = .thin
-        splitController.splitView.autosaveName = "ZhixiCenterMainSplitView"
+        let mangaSplit = MangaSplitView()
+        mangaSplit.isVertical = true
+        mangaSplit.autosaveName = "ZhixiCenterMainSplitView"
+        splitController.splitView = mangaSplit
 
         let sidebarVC = makeSidebarController()
 
         let listItem = NSSplitViewItem(contentListWithViewController: makeMessageListController())
-        listItem.minimumThickness = 320
-        listItem.maximumThickness = 380
+        listItem.minimumThickness = 260
+        listItem.maximumThickness = 560
 
         let detailItem = NSSplitViewItem(viewController: makeDetailController())
-        detailItem.minimumThickness = 420
+        detailItem.minimumThickness = 360
 
         messageListItem=listItem;messageDetailItem=detailItem
         historyItem=NSSplitViewItem(viewController:historyController);historyItem.minimumThickness=540
@@ -384,7 +385,6 @@ final class MainWindowController: NSWindowController {
 
         let headBand = WorkspaceSurface(TankobonPalette.surface)
         let headRule = MangaInkRule()
-        let rightRule = MangaInkRule()
 
         listTitleLabel.font = TankobonPalette.serifFont(size: 14, bold: true)
         listCountLabel.font = TankobonPalette.serifFont(size: 11.5, bold: false)
@@ -427,14 +427,14 @@ final class MainWindowController: NSWindowController {
         loadMoreButton.target = self
         loadMoreButton.action = #selector(loadMore)
 
-        [headBand, headRule, rightRule, scrollView, emptyListLabel, loadMoreButton].forEach {
+        [headBand, headRule, scrollView, emptyListLabel, loadMoreButton].forEach {
             container.addSubview($0)
             $0.translatesAutoresizingMaskIntoConstraints = false
         }
         NSLayoutConstraint.activate([
             headBand.topAnchor.constraint(equalTo: container.topAnchor),
             headBand.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            headBand.trailingAnchor.constraint(equalTo: rightRule.leadingAnchor),
+            headBand.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             headerText.topAnchor.constraint(equalTo: headBand.topAnchor, constant: 12),
             headerText.leadingAnchor.constraint(equalTo: headBand.leadingAnchor, constant: 14),
             headerText.trailingAnchor.constraint(equalTo: headBand.trailingAnchor, constant: -14),
@@ -443,17 +443,12 @@ final class MainWindowController: NSWindowController {
 
             headRule.topAnchor.constraint(equalTo: headBand.bottomAnchor),
             headRule.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            headRule.trailingAnchor.constraint(equalTo: rightRule.leadingAnchor),
+            headRule.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             headRule.heightAnchor.constraint(equalToConstant: 1.5),
-
-            rightRule.topAnchor.constraint(equalTo: container.topAnchor),
-            rightRule.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            rightRule.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            rightRule.widthAnchor.constraint(equalToConstant: 2),
 
             scrollView.topAnchor.constraint(equalTo: headRule.bottomAnchor, constant: 8),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
-            scrollView.trailingAnchor.constraint(equalTo: rightRule.leadingAnchor, constant: -8),
+            scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
             scrollView.bottomAnchor.constraint(equalTo: loadMoreButton.topAnchor, constant: -4),
             emptyListLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             emptyListLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
